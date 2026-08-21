@@ -6,6 +6,32 @@ namespace TorrentBot.Engine.Tests.Unit;
 public sealed class TelegramDownloadCompletionNotifierTests
 {
     [Fact]
+    public async Task Media_with_problematic_filename_is_sent_with_safe_filename()
+    {
+        var directory = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), $"homelynx-notifier-{Guid.NewGuid():N}"));
+        var path = Path.Combine(directory.FullName, "\"Cat #Shorts シ゚viral [360].mp4");
+        await File.WriteAllBytesAsync(path, new byte[32]);
+        try
+        {
+            var messenger = new RecordingTelegramMessenger();
+            new TelegramDownloadCompletionNotifier(messenger).Notify(
+                new DownloadCompletedEvent("job", "clip", "media", "user", "42", path, "mp4"));
+
+            for (var attempt = 0; attempt < 20 && messenger.Videos.Count == 0; attempt++)
+                await Task.Delay(10);
+
+            var video = Assert.Single(messenger.Videos);
+            Assert.Equal("Cat #Shorts __viral [360].mp4", video.FileName);
+            Assert.DoesNotContain('"', video.FileName);
+            Assert.DoesNotContain('シ', video.FileName);
+        }
+        finally
+        {
+            Directory.Delete(directory.FullName, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task Oversized_media_sends_explanation_instead_of_silent_failure()
     {
         var path = Path.Combine(Path.GetTempPath(), $"homelynx-notifier-{Guid.NewGuid():N}.mp4");

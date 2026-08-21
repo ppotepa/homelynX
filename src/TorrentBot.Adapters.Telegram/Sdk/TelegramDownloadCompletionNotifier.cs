@@ -1,5 +1,6 @@
 using TorrentBot.Engine.Jobs;
 using TorrentBot.Engine.Notifications;
+using System.Text;
 
 namespace TorrentBot.Adapters.Telegram.Sdk;
 
@@ -45,7 +46,7 @@ public sealed class TelegramDownloadCompletionNotifier : IDownloadCompletionNoti
             }
 
             await using var stream = File.OpenRead(path);
-            var fileName = Path.GetFileName(path);
+            var fileName = MakeTelegramFileName(path);
             if (string.Equals(completedEvent.MediaFormat, "mp3", StringComparison.OrdinalIgnoreCase)
                 || path.EndsWith(".mp3", StringComparison.OrdinalIgnoreCase))
             {
@@ -82,4 +83,37 @@ public sealed class TelegramDownloadCompletionNotifier : IDownloadCompletionNoti
         bytes >= 1024 * 1024
             ? $"{bytes / 1024d / 1024d:0.0} MB"
             : $"{bytes / 1024d:0.0} KB";
+
+    private static string MakeTelegramFileName(string path)
+    {
+        var original = Path.GetFileName(path).Trim().Trim('"', '\'');
+        var extension = Path.GetExtension(original);
+        var stem = extension.Length == 0
+            ? original
+            : original[..^extension.Length];
+        var builder = new StringBuilder(stem.Length);
+
+        foreach (var character in stem.Normalize(NormalizationForm.FormKD))
+        {
+            if (character <= 0x7f
+                && !char.IsControl(character)
+                && character is not '"'
+                && character is not '\''
+                && character is not '\\'
+                && character is not '/')
+            {
+                builder.Append(character);
+            }
+            else
+            {
+                builder.Append('_');
+            }
+        }
+
+        var safeStem = builder.ToString().Trim().TrimEnd('.', ' ');
+        if (string.IsNullOrWhiteSpace(safeStem))
+            safeStem = "media";
+
+        return $"{safeStem}{extension.ToLowerInvariant()}";
+    }
 }
