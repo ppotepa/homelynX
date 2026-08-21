@@ -76,10 +76,10 @@ internal static class DownloadContracts
             new ParameterSpec("clipEnd", "string", "Clip end timestamp"),
             new ParameterSpec("subtitles", "string", "Subtitle language codes")
         ],
-        Risk: RiskLevel.ConfirmationRequired,
-        UserInteractions: new UserInteractionSpec(
-            RequiresConfirmation: true,
-            ConfirmationMessage: "Start this media download?",
-            ExpectedResponseTypes: ["confirm", "cancel"]),
+        // The user explicitly supplied a public media URL and download
+        // options.  Media downloads are the normal command workflow and
+        // must start immediately; confirmation is still kept for generic
+        // torrent/URL starts and destructive cancellation.
+        Risk: RiskLevel.Safe,
         ResponseSpec: new ResponseConstructionSpec("download_started"));
 }

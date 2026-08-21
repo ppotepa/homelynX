@@ -15,6 +15,9 @@ public sealed class ArchitectureContractTests
         Assert.Contains(contracts, c => c.Name == "torrent.search");
         Assert.Contains(contracts, c => c.Name == "download.start");
         Assert.Contains(contracts, c => c.Name == "download.start_media");
+        var media = Assert.Single(contracts, c => c.Name == "download.start_media");
+        Assert.Equal(RiskLevel.Safe, media.Risk);
+        Assert.False(media.UserInteractions?.RequiresConfirmation ?? false);
         Assert.Contains(contracts, c => c.Name == "query.execute");
         Assert.Contains(contracts, c => c.Name == "system.health");
         Assert.All(contracts, c => Assert.False(string.IsNullOrWhiteSpace(c.ExactSemantics)));
