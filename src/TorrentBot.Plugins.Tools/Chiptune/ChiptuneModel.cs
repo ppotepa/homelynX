@@ -138,7 +138,8 @@ internal sealed record HardwareNote(int Voice, long StartTick, long DurationTick
     int NoteCutTicks = -1, int NoteDelayTicks = 0, int Retrigger = 0, int PitchSlide = 0, int VolumeSlide = 0,
     int Volume = 127, int Modulation = 0, int Aftertouch = 0, int ReleaseVelocity = 0,
     IReadOnlyList<PitchBendPoint>? PitchBends = null, IReadOnlyList<ControllerPoint>? ControllerChanges = null,
-    string VoiceClass = "pulse", string Section = "body", double SectionIntensity = .55);
+    string VoiceClass = "pulse", string Section = "body", double SectionIntensity = .55,
+    int SourceTrack = -1, int SourceChannel = -1, int Bank = 0);
 internal sealed record HardwareSong(string Chip, int Bpm, int SampleRate, IReadOnlyList<TempoPoint> Tempo, IReadOnlyList<HardwareNote> Notes, long EndTick,
     string Wave = "square", int Duty = 25, int Attack = 0, int Decay = 8, int Sustain = 12, int Release = 8, int Vibrato = 0, int Filter = 0,
     int SourceNoteCount = 0, int RevoicedNotes = 0, int ArpeggiatedNotes = 0, int DroppedNotes = 0, string Fidelity = "recognizable");

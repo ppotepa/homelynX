@@ -29,16 +29,16 @@ public sealed class TelegramBotSdkMessenger : ITelegramMessenger
     public Task AnswerCallbackAsync(string callbackQueryId, string? text = null, CancellationToken ct = default) =>
         _client.AnswerCallbackQuery(callbackQueryId, text, cancellationToken: ct);
 
-    public Task SendPhotoAsync(long chatId, byte[] content, string fileName, CancellationToken ct = default)
+    public async Task SendPhotoAsync(long chatId, byte[] content, string fileName, CancellationToken ct = default)
     {
-        using var stream = new MemoryStream(content);
-        return _client.SendPhoto(chatId, InputFile.FromStream(stream, fileName), cancellationToken: ct);
+        await using var stream = new MemoryStream(content, writable: false);
+        await _client.SendPhoto(chatId, InputFile.FromStream(stream, fileName), cancellationToken: ct).ConfigureAwait(false);
     }
 
-    public Task SendDocumentAsync(long chatId, byte[] content, string fileName, CancellationToken ct = default)
+    public async Task SendDocumentAsync(long chatId, byte[] content, string fileName, CancellationToken ct = default)
     {
-        using var stream = new MemoryStream(content);
-        return _client.SendDocument(chatId, InputFile.FromStream(stream, fileName), cancellationToken: ct);
+        await using var stream = new MemoryStream(content, writable: false);
+        await _client.SendDocument(chatId, InputFile.FromStream(stream, fileName), cancellationToken: ct).ConfigureAwait(false);
     }
 
     public async Task SendAudioAsync(long chatId, Stream content, string fileName, CancellationToken ct = default) =>

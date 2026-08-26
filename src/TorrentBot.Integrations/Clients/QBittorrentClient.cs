@@ -64,7 +64,9 @@ public sealed class QBittorrentClient : IQBittorrentClient
                     DownloadSpeed: GetPropertyOrDefaultDouble(item, "dlspeed"),
                     UploadSpeed: GetPropertyOrDefaultDouble(item, "upspeed"),
                     Category: GetPropertyOrDefault(item, "category") ?? string.Empty,
-                    Paused: string.Equals(GetPropertyOrDefault(item, "state"), "pausedDL", StringComparison.OrdinalIgnoreCase)))
+                    Paused: string.Equals(GetPropertyOrDefault(item, "state"), "pausedDL", StringComparison.OrdinalIgnoreCase),
+                    SavePath: GetPropertyOrDefault(item, "save_path") ?? string.Empty,
+                    ContentPath: GetPropertyOrDefault(item, "content_path") ?? string.Empty))
                 .ToList();
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)

@@ -6,6 +6,7 @@ using TorrentBot.Plugins.Downloads.Capabilities;
 using TorrentBot.Plugins.Downloads.Downloaders;
 using TorrentBot.Plugins.Downloads.ProcessManagers;
 using TorrentBot.Plugins.Downloads.Snapshots;
+using TorrentBot.Plugins.Downloads.Maintenance;
 
 namespace TorrentBot.Plugins.Downloads;
 
@@ -31,6 +32,7 @@ public sealed class DownloadsPlugin : IPlugin
         var mediaDownloader = new MediaDownloader();
         var registry = new DownloaderRegistry([torrentDownloader, mediaDownloader]);
         var processManager = new DownloadProcessManager(registry);
+        var maintenance = new MaintenanceService(registry, qBittorrent: qBittorrent);
 
         context.RegisterService<IJackettClient>(jackett);
         context.RegisterService<IQBittorrentClient>(qBittorrent);
@@ -38,6 +40,7 @@ public sealed class DownloadsPlugin : IPlugin
         context.RegisterService<IDownloadProcessManager>(processManager);
         context.RegisterService(torrentDownloader);
         context.RegisterService(mediaDownloader);
+        context.RegisterService(maintenance);
 
         context.RegisterCapability(DownloadContracts.List, new DownloadListHandler(), "/downloads");
         context.RegisterCapability(DownloadContracts.Search, new DownloadSearchHandler(), "/download_search");
@@ -46,6 +49,11 @@ public sealed class DownloadsPlugin : IPlugin
         context.RegisterCapability(DownloadContracts.Pause, new DownloadPauseHandler(), "/pause");
         context.RegisterCapability(DownloadContracts.Resume, new DownloadResumeHandler(), "/resume");
         context.RegisterCapability(DownloadContracts.Cancel, new DownloadCancelHandler(), "/cancel");
+        context.RegisterCapability(MaintenanceContracts.Cleanup, new MaintenanceCleanupHandler(maintenance), "/cleanup");
+        context.RegisterCapability(MaintenanceContracts.CancelAll, new MaintenanceCancelAllHandler(maintenance), "/cancel_all");
+        context.RegisterCapability(MaintenanceContracts.Disk, new MaintenanceDiskHandler(maintenance), "/disk");
+        context.RegisterCapability(MaintenanceContracts.Duplicates, new MaintenanceDuplicatesHandler(maintenance), "/duplicates");
+        context.RegisterCapability(MaintenanceContracts.ClearHistory, new MaintenanceClearHistoryHandler(maintenance), "/clear_history");
         context.RegisterSnapshotSource(new DownloadsSnapshotSource(qBittorrent, processManager, mediaDownloader));
         context.RegisterSnapshotSource(new JobsSnapshotSource(processManager));
     }

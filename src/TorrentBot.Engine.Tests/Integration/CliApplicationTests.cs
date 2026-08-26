@@ -4,6 +4,7 @@ using TorrentBot.Engine.Tests.Support;
 using TorrentBot.Integrations.Fakes;
 using TorrentBot.Integrations.Models;
 using TorrentBot.Plugins.Downloads;
+using TorrentBot.Plugins.Tools;
 
 namespace TorrentBot.Engine.Tests.Integration;
 
@@ -39,6 +40,14 @@ public sealed class CliApplicationTests
     {
         var exitCode = await CliApplication.RunAsync(["capabilities", "list", "--json"]);
         Assert.Equal(0, exitCode);
+    }
+
+    [Fact]
+    public void Tools_default_database_path_is_user_writable_and_not_repository_data()
+    {
+        var path = ToolsStore.DefaultDatabasePath();
+        Assert.EndsWith(Path.Combine("homelynx", "homelynx-tools.db"), path, StringComparison.Ordinal);
+        Assert.DoesNotContain(Path.Combine("torrent-bot2", "data"), path, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

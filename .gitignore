@@ -8,6 +8,12 @@ llm-data/
 coord-data/
 cookies/
 logs/
+*.log
+*.sqlite
+*.sqlite3
+*.db
+*.db-shm
+*.db-wal
 
 # Docker-managed service configs & runtime data (contain runtime keys/media)
 jackett-config/
@@ -18,6 +24,14 @@ portal-data/
 
 # Plugins (hot-reload dir)
 plugins/hot/
+
+# Generated test and analysis output
+results/
+e2e-tests/results/
+e2e-tests/tests/results/
+e2e-tests/helpers/results/
+e2e-tests/test-run-output.log
+.codegraph/
 
 # OS / editor
 .DS_Store

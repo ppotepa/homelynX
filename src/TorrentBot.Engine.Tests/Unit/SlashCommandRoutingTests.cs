@@ -72,4 +72,13 @@ public sealed class SlashCommandRoutingTests
         Assert.Equal("subtitles", parameters!["format"]);
         Assert.Equal("en,pl,auto", parameters["subtitles"]);
     }
+
+    [Fact]
+    public void ParseParameters_clear_history_forwards_confirmation()
+    {
+        var parameters = SlashCommandRouting.ParseParameters("/clear_history", "confirm");
+
+        Assert.NotNull(parameters);
+        Assert.Equal("confirm", parameters!["confirm"]);
+    }
 }

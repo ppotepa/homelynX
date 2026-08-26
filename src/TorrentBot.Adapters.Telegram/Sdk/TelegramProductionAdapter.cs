@@ -451,9 +451,8 @@ public sealed class TelegramProductionAdapter
             return false;
         }
 
-        var hosts = new[] { "youtube.com", "youtu.be", "facebook.com", "fb.watch", "dailymotion.com", "dai.ly", "vimeo.com", "instagram.com", "tiktok.com" };
-        return hosts.Any(host => uri.Host.Equals(host, StringComparison.OrdinalIgnoreCase)
-            || uri.Host.EndsWith("." + host, StringComparison.OrdinalIgnoreCase));
+        return TorrentBot.Plugins.Downloads.MediaUrlPolicy.IsPublicHttpUrl(uri.ToString())
+            && !TorrentBot.Plugins.Downloads.MediaUrlPolicy.IsLikelyTorrentUrl(uri.ToString());
     }
 
     private sealed record MediaSelection(string Url, string? Format, string ClipArguments = "");

@@ -77,6 +77,23 @@ The bot also exposes deterministic utility commands:
 /verbosity full         # live pipeline stages and heartbeat summary
 ```
 
+Maintenance commands are explicit and safe by default:
+
+```text
+/cleanup                         # preview removable temporary/failed/cache files
+/cleanup preview failed olderThan=7d
+/cleanup apply failed olderThan=7d confirm
+/cancel_all                     # asks for confirmation; cancels media and torrents
+/disk                            # show free space and configured root usage
+/duplicates                     # find identical media files; never deletes
+/orphans                        # preview incomplete download files
+/clear_all                      # full cleanup preview alias
+/delete_failed apply confirm    # scoped cleanup alias (preview first)
+/delete_incomplete              # preview incomplete files
+/clear_cache                    # preview cache cleanup
+/clear_history                  # asks before removing finished media history
+```
+
 Screenshots are delivered as Telegram photos when possible and automatically fall back to documents when Telegram rejects an oversized or very tall image. Web Reader and screenshots require Chromium (`/usr/bin/chromium` in Docker). Parcel polling uses AfterShip when `AFTERSHIP_API_KEY` is configured; without it, `/track` keeps a local record and manual lookup link. Location commands store only coordinates explicitly supplied by each user.
 
 Chiptune rendering uses a pinned headless Furnace build in Docker for Game Boy, NES, SNES, Sega Master System, C64/SID 6581/8580, YM2612/Genesis, PC Engine, Atari TIA/POKEY, PC Speaker and ZX Beeper profiles. Composer buttons remain valid for seven days in the tools SQLite database.

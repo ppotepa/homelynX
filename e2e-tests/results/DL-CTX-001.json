@@ -1,7 +1,0 @@
-{
-  "test_id": "DL-CTX-001",
-  "status": "PASS",
-  "message": "Context persistence verified (11.347639148s)",
-  "timestamp": "2026-07-08T12:29:53Z",
-  "duration": "11.347639148s"
-}

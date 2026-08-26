@@ -120,6 +120,20 @@ internal static class ChiptuneTools
         var orchestration = string.Join('\n', hardware.Notes.GroupBy(x => (x.Section, x.Role, x.Instrument, x.VoiceClass))
             .OrderBy(x => x.Key.Section).ThenBy(x => x.Key.Role).Select(group =>
             $"  {group.Key.Section}/{group.Key.Role}: {group.Key.Instrument}/{group.Key.VoiceClass}, voices={string.Join(",", group.Select(x => x.Voice).Distinct().OrderBy(x => x))}, pitch={group.Min(x => x.Pitch)}..{group.Max(x => x.Pitch)}, notes={group.Count()}"));
+        var sourceRetention = string.Join('\n', rawSong.Notes
+            .Where(x => x.SourceTrack >= 0 && x.SourceChannel >= 0)
+            .GroupBy(x => (x.SourceTrack, x.SourceChannel, x.Program, x.Bank))
+            .OrderBy(x => x.Key.SourceTrack).ThenBy(x => x.Key.SourceChannel)
+            .Select(group =>
+            {
+                var retained = hardware.Notes.Count(x => x.SourceTrack == group.Key.SourceTrack
+                    && x.SourceChannel == group.Key.SourceChannel
+                    && x.Program == group.Key.Program
+                    && x.Bank == group.Key.Bank);
+                var name = metadata?.TrackNames.GetValueOrDefault(group.Key.SourceTrack, $"Track {group.Key.SourceTrack + 1}")
+                    ?? $"Track {group.Key.SourceTrack + 1}";
+                return $"  {name}: {retained}/{group.Count()} note events retained";
+            }));
         var message = string.Join('\n', new[]
         {
             $"MIDI inspection: notes={song.Notes.Count}, duration={song.DurationSeconds:F2}s, real peak polyphony={peakPolyphony}, auto-chip={spec.Chip}",
@@ -128,6 +142,7 @@ internal static class ChiptuneTools
             $"Performance data: pitch-bend segments={bendSegments}, CC7 volume segments={volumeSegments}, modulation segments={modulationSegments}, aftertouch segments={aftertouchSegments}, release velocity notes={releaseVelocityNotes}",
             "Detected sections:", sections,
             "Final orchestration:", orchestration,
+            "Source retention:", string.IsNullOrWhiteSpace(sourceRetention) ? "  (generated or unavailable)" : sourceRetention,
             "Source parts:", sourceParts,
             "Track names:", names,
             $"Time signatures: {meters}",

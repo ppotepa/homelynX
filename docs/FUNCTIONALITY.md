@@ -12,7 +12,16 @@ Typical flow:
 2. `/select <index>` or a Telegram selection button selects an item from that stored result set.
 3. Protected download/start actions use the normal confirmation mechanism where required.
 4. `/downloads`, `/torrents`, `/pause`, `/resume` and `/cancel` expose current transfer control.
-5. Background job monitoring tracks work that continues after the command response.
+5. Maintenance commands keep cleanup explicit and bounded:
+   - `/cleanup [preview|apply] [temp|incomplete|failed|cache|all] [olderThan=24h]` previews first; applying requires the literal `confirm`.
+   - `/cancel_all [media|torrents|all]` requests confirmation, cancels active jobs, preserves completed files/torrent payloads, and may remove media work directories.
+   - `/disk` reports free space and usage of download/cache roots.
+   - `/orphans` previews incomplete media files; use `/cleanup apply orphaned confirm` to remove the selected files.
+   - `/clear_all` is a short alias for a full cleanup preview; it never deletes without the explicit apply/confirm form.
+   - `/delete_failed`, `/delete_incomplete` and `/clear_cache` are scoped cleanup aliases; they also preview first and require `apply ... confirm` to delete.
+   - `/duplicates` finds identical media files by size and SHA-256 without deleting them.
+   - `/clear_history` requests confirmation before removing completed media entries from in-memory history.
+6. Background job monitoring tracks work that continues after the command response.
 
 ## System
 

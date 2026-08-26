@@ -12,6 +12,4 @@ public static class CapabilityContractExtensions
             IsReadOnly: contract.IsReadOnly,
             Scope: contract.Scope);
 
-    public static CapabilityContract WithCommand(this CapabilityContract contract, string? command) =>
-        contract;
 }

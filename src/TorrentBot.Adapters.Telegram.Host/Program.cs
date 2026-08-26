@@ -106,8 +106,9 @@ public static class Program
             {
                 break;
             }
-            catch
+            catch (Exception exception)
             {
+                Console.Error.WriteLine($"[telegram] polling failed: {exception.GetType().Name}: {exception.Message}");
                 await Task.Delay(1000, cts.Token).ConfigureAwait(false);
             }
         }

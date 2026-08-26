@@ -75,9 +75,14 @@ internal static class ArrangementPlanner
                 if (group.Key.Program is >= 80 and <= 87) score += 32;
                 else if (group.Key.Program is >= 56 and <= 79 or >= 24 and <= 31) score += 18;
                 else if (group.Key.Program is >= 0 and <= 7) score += 10;
+                // Sustained strings, ensemble and pad programs are support
+                // layers. Promoting them to CounterLead makes a constrained
+                // chip spend a pulse voice on a held chord and can hide the
+                // actual counter melody or bass line.
+                else if (group.Key.Program is >= 40 and <= 55 or >= 88 and <= 103) score -= 28;
                 if (name.Contains("counter")) score += 50;
                 if (name.Contains("melody") || name.Contains("lead") || name.Contains("solo") || name.Contains("theme")) score += 28;
-                if (name.Contains("pad") || name.Contains("chord") || name.Contains("string")) score -= 20;
+                if (name.Contains("pad") || name.Contains("chord") || name.Contains("string") || name.Contains("ensemble")) score -= 20;
                 return (group.Key, Score: score);
             }).OrderByDescending(x => x.Score).ToArray();
         if (candidates.Length == 0 || candidates[0].Score < 25) return notes;

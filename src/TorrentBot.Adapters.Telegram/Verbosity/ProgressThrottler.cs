@@ -8,6 +8,7 @@ public sealed class ProgressThrottler : IDisposable
     private Func<string, CancellationToken, Task>? _editAction;
     private CancellationTokenSource? _cts;
     private Task? _flushTask;
+    private Task _sendTail = Task.CompletedTask;
     private readonly object _gate = new();
 
     public ProgressThrottler(TimeSpan? minInterval = null)
@@ -58,7 +59,15 @@ public sealed class ProgressThrottler : IDisposable
         {
             await task.ConfigureAwait(false);
         }
+
         FlushInternal();
+
+        Task sendTail;
+        lock (_gate)
+        {
+            sendTail = _sendTail;
+        }
+        await sendTail.ConfigureAwait(false);
     }
 
     private Task ScheduleFlushAsync(TimeSpan delay)
@@ -104,16 +113,29 @@ public sealed class ProgressThrottler : IDisposable
             _lastEdit = DateTimeOffset.UtcNow;
         }
 
-        _ = Task.Run(async () =>
+        lock (_gate)
         {
-            try
-            {
-                await action(text, ct).ConfigureAwait(false);
-            }
-            catch
-            {
-            }
-        });
+            _sendTail = _sendTail.ContinueWith(
+                _ => SendEditAsync(action, text, ct),
+                CancellationToken.None,
+                TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default).Unwrap();
+        }
+    }
+
+    private static async Task SendEditAsync(
+        Func<string, CancellationToken, Task> action,
+        string text,
+        CancellationToken ct)
+    {
+        try
+        {
+            await action(text, ct).ConfigureAwait(false);
+        }
+        catch
+        {
+            // Progress output must never fail the command itself.
+        }
     }
 
     public void Dispose()

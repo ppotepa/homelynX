@@ -164,9 +164,12 @@ public sealed class TelegramInvocationAdapter
             return false;
         }
 
-        var hosts = new[] { "youtube.com", "youtu.be", "facebook.com", "fb.watch", "dailymotion.com", "dai.ly", "vimeo.com", "instagram.com", "tiktok.com" };
-        if (!hosts.Any(host => uri.Host.Equals(host, StringComparison.OrdinalIgnoreCase)
-            || uri.Host.EndsWith("." + host, StringComparison.OrdinalIgnoreCase)))
+        if (!TorrentBot.Plugins.Downloads.MediaUrlPolicy.IsPublicHttpUrl(uri.ToString()))
+        {
+            return false;
+        }
+
+        if (TorrentBot.Plugins.Downloads.MediaUrlPolicy.IsLikelyTorrentUrl(uri.ToString()))
         {
             return false;
         }

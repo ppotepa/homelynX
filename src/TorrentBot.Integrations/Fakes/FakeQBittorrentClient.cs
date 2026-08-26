@@ -27,7 +27,11 @@ public sealed class FakeQBittorrentClient : IQBittorrentClient
             DownloadSpeed: 0,
             UploadSpeed: 0,
             Category: request.Category ?? string.Empty,
-            Paused: false);
+            Paused: false,
+            SavePath: request.SavePath ?? string.Empty,
+            ContentPath: string.IsNullOrWhiteSpace(request.SavePath)
+                ? string.Empty
+                : Path.Combine(request.SavePath, name));
 
         _torrents[hash] = torrent;
         return Task.FromResult(hash);

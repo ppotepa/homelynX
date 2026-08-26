@@ -156,6 +156,70 @@ public sealed class ChiptunePerformanceRegressionTests
         Assert.Equal(["flute", "pluck", "bell", "strings"], notes.Select(x => x.Instrument).ToArray());
     }
 
+    [Fact]
+    public void Format_one_multitrack_midi_keeps_parts_through_gbc_arrangement()
+    {
+        var midi = FormatOneMidi(
+            MelodicTrack("Main Lead", 80, 76, 112),
+            MelodicTrack("Finger Bass", 32, 40, 104),
+            MelodicTrack("Strings Pad", 48, 67, 88),
+            MelodicTrack("Counter Melody", 81, 72, 100),
+            DrumTrack("Standard Drums", 36, 110));
+        var spec = ChiptuneParser.Parse($"midi_base64={Convert.ToBase64String(midi)} chip=gbc format=wav");
+
+        var imported = ChiptuneParser.Compose(spec);
+        Assert.Equal(5, imported.Notes.Count);
+        Assert.Equal(5, imported.MidiMetadata!.SourceParts!.Count);
+        Assert.Equal(TrackRole.Lead, imported.Notes.Single(x => x.SourceTrack == 0).Role);
+        Assert.Equal(TrackRole.Bass, imported.Notes.Single(x => x.SourceTrack == 1).Role);
+        Assert.Equal(TrackRole.Harmony, imported.Notes.Single(x => x.SourceTrack == 2).Role);
+        Assert.Equal(TrackRole.Drums, imported.Notes.Single(x => x.SourceTrack == 4).Role);
+
+        var planned = ArrangementPlanner.Plan(imported, spec);
+        Assert.Equal(TrackRole.CounterLead, planned.Notes.Single(x => x.SourceTrack == 3).Role);
+        Assert.Equal(TrackRole.Harmony, planned.Notes.Single(x => x.SourceTrack == 2).Role);
+
+        var hardware = VoiceAllocator.Allocate(planned, spec);
+        Assert.Contains(hardware.Notes, x => x.SourceTrack == 0 && x.Role == TrackRole.Lead);
+        Assert.Contains(hardware.Notes, x => x.SourceTrack == 1 && x.Role == TrackRole.Bass && x.Voice == 2);
+        Assert.Contains(hardware.Notes, x => x.SourceTrack == 3 && x.Role == TrackRole.CounterLead);
+        Assert.Contains(hardware.Notes, x => x.SourceTrack == 4 && x.Role == TrackRole.Drums && x.Voice == 3);
+        Assert.DoesNotContain(hardware.Notes, x => x.Voice == 0 && x.SourceTrack == 1);
+        Assert.Equal(1, hardware.DroppedNotes);
+    }
+
+    private static byte[] FormatOneMidi(params byte[][] tracks)
+    {
+        var result = new List<byte>
+        {
+            (byte)'M', (byte)'T', (byte)'h', (byte)'d', 0, 0, 0, 6,
+            0, 1, (byte)(tracks.Length >> 8), (byte)tracks.Length, 0x03, 0xC0
+        };
+        foreach (var track in tracks)
+        {
+            result.AddRange([(byte)'M', (byte)'T', (byte)'r', (byte)'k',
+                (byte)(track.Length >> 24), (byte)(track.Length >> 16), (byte)(track.Length >> 8), (byte)track.Length]);
+            result.AddRange(track);
+        }
+        return result.ToArray();
+    }
+
+    private static byte[] MelodicTrack(string name, byte program, byte note, byte velocity)
+    {
+        var bytes = new List<byte> { 0, 0xFF, 0x03, (byte)name.Length };
+        bytes.AddRange(System.Text.Encoding.ASCII.GetBytes(name));
+        bytes.AddRange([0, 0xC0, program, 0, 0x90, note, velocity, 0x83, 0x60, 0x80, note, 0, 0, 0xFF, 0x2F, 0]);
+        return bytes.ToArray();
+    }
+
+    private static byte[] DrumTrack(string name, byte note, byte velocity)
+    {
+        var bytes = new List<byte> { 0, 0xFF, 0x03, (byte)name.Length };
+        bytes.AddRange(System.Text.Encoding.ASCII.GetBytes(name));
+        bytes.AddRange([0, 0x99, note, velocity, 0x83, 0x60, 0x89, note, 0, 0, 0xFF, 0x2F, 0]);
+        return bytes.ToArray();
+    }
+
     private static byte[] Midi(byte[] track)
     {
         var result = new List<byte>

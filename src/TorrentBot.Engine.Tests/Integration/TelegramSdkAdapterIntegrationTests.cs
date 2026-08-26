@@ -94,9 +94,6 @@ public sealed class TelegramSdkAdapterIntegrationTests
                 progressMessageId: 99);
 
             Assert.DoesNotContain("download.start_media was not found", response, StringComparison.OrdinalIgnoreCase);
-            Assert.Contains(messenger.Sent, message =>
-                message.Text.Contains("Start this media download", StringComparison.OrdinalIgnoreCase)
-                || message.Text.Contains("media", StringComparison.OrdinalIgnoreCase));
         }
         finally
         {

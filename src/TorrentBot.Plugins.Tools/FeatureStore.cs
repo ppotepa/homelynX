@@ -9,7 +9,7 @@ public sealed class FeatureStore
 
     public FeatureStore(string? path)
     {
-        path = string.IsNullOrWhiteSpace(path) ? Path.Combine("data", "homelynx-tools.db") : path;
+        path = string.IsNullOrWhiteSpace(path) ? ToolsStore.DefaultDatabasePath() : path;
         var directory = Path.GetDirectoryName(Path.GetFullPath(path));
         if (!string.IsNullOrWhiteSpace(directory)) Directory.CreateDirectory(directory);
         _connectionString = new SqliteConnectionStringBuilder { DataSource = path }.ToString();

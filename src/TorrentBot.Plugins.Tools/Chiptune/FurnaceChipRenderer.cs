@@ -108,7 +108,7 @@ internal static class FurnaceChipRenderer
             .Select(x => (x.Instrument, x.VoiceClass))
             .Distinct()
             .ToArray();
-        if (keys.Length >= 180)
+        if (keys.Length > 180)
             throw new InvalidOperationException($"Chiptune requires {keys.Length} instruments; Furnace pattern capacity is 180.");
 
         var ids = keys.Select((key, index) => (key, index)).ToDictionary(x => x.key, x => x.index);

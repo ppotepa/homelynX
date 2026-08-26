@@ -45,26 +45,37 @@ public sealed class TelegramDownloadCompletionNotifier : IDownloadCompletionNoti
                 return;
             }
 
-            await using var stream = File.OpenRead(path);
             var fileName = MakeTelegramFileName(path);
             if (string.Equals(completedEvent.MediaFormat, "mp3", StringComparison.OrdinalIgnoreCase)
                 || path.EndsWith(".mp3", StringComparison.OrdinalIgnoreCase))
             {
+                await using var stream = File.OpenRead(path);
                 await _messenger.SendAudioAsync(chatId, stream, fileName, ct).ConfigureAwait(false);
             }
             else if (string.Equals(completedEvent.MediaFormat, "subtitles", StringComparison.OrdinalIgnoreCase)
                 || path.EndsWith(".srt", StringComparison.OrdinalIgnoreCase))
             {
+                await using var stream = File.OpenRead(path);
                 await _messenger.SendDocumentAsync(chatId, stream, fileName, ct).ConfigureAwait(false);
             }
             else
             {
-                await _messenger.SendVideoAsync(chatId, stream, fileName, ct).ConfigureAwait(false);
+                try
+                {
+                    await using var stream = File.OpenRead(path);
+                    await _messenger.SendVideoAsync(chatId, stream, fileName, ct).ConfigureAwait(false);
+                }
+                catch (Exception videoException) when (videoException is not OperationCanceledException)
+                {
+                    Console.Error.WriteLine($"telegram-download-notification video-send-failed path={path} type={videoException.GetType().Name}: {videoException.Message}; retrying-as-document");
+                    await using var stream = File.OpenRead(path);
+                    await _messenger.SendDocumentAsync(chatId, stream, fileName, ct).ConfigureAwait(false);
+                }
             }
         }
         catch (Exception exception)
         {
-            Console.Error.WriteLine($"telegram-download-notification failed path={completedEvent.ArtifactPath}: {exception.Message}");
+            Console.Error.WriteLine($"telegram-download-notification failed path={completedEvent.ArtifactPath} type={exception.GetType().Name}: {exception.Message}");
             try
             {
                 await _messenger.SendTextAsync(

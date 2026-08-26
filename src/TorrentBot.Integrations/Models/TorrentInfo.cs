@@ -10,4 +10,6 @@ public sealed record TorrentInfo(
     double DownloadSpeed,
     double UploadSpeed,
     string Category,
-    bool Paused);
+    bool Paused,
+    string SavePath = "",
+    string ContentPath = "");

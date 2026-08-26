@@ -227,6 +227,13 @@ static void configureStandardMacros(DivInstrument* instrument, const std::string
   int maxVolume = chip == "pce" ? 31 : (chip == "pcspeaker" || chip == "zx_spectrum" ? 1 : 15);
   configureVolumeShape(instrument, patch, maxVolume);
 
+  // The SFX-like ZX beeper engine treats a zero in a one-bit volume macro as
+  // a hard gate. A short pluck envelope therefore silences the whole note
+  // instead of producing a transient. Keep the beeper voice driven for the
+  // full note; its pitch and timing still provide the useful articulation.
+  if (chip == "zx_spectrum" && patch == "pluck")
+    setSequence(instrument->std.volMacro, {1});
+
   if (chip == "sms") {
     if (voiceClass == "noise") {
       int noiseMode = patch == "hat" ? 0 : 1;
@@ -402,7 +409,12 @@ static void configureInstruments(DivEngine& engine, const std::string& chip, con
       instrument->gb.envDir = 0;
       instrument->gb.envLen = patch == "pluck" || patch == "kick" || patch == "hat" ? 1 : patch == "snare" ? 2 : patch == "bell" ? 2 : patch == "bass" ? 3 : 4;
       instrument->gb.soundLen = 64;
-      instrument->gb.softEnv = voiceClass == "wave" || patch == "soft_lead" || patch == "strings" || patch == "pad";
+      // Hardware envelopes on DMG/CGB have only a few coarse steps. Using
+      // them for sustained MIDI parts makes lead, bass and chord notes fade
+      // almost immediately. Keep the hardware envelope for percussion and
+      // use Furnace's software volume macro for every tonal patch so the
+      // source note span remains audible without retriggering it.
+      instrument->gb.softEnv = voiceClass != "noise" && voiceClass != "dpcm";
       instrument->gb.alwaysInit = true;
       if (instrument->gb.softEnv) configureVolumeShape(instrument, patch, 15);
       if (voiceClass == "pulse") {
@@ -630,8 +642,8 @@ static CompileStats fillSong(DivEngine& engine, const json& request) {
     int effectiveVolume = (velocity * expression * volume + 8064) / (127 * 127);
     pattern->newData[row][DIV_PAT_VOL] = (short)bounded((effectiveVolume * maxVolume + 63) / 127, 0, maxVolume);
 
-    auto [leftPan,rightPan] = panLevels(item.value("pan", 64));
-    setStateEffect(pattern, row, 0x08, (leftPan << 4) | rightPan, "panning");
+    const auto pan = panLevels(item.value("pan", 64));
+    setStateEffect(pattern, row, 0x08, (pan.first << 4) | pan.second, "panning");
     int modulation = bounded(item.value("modulation", 0), 0, 127);
     int explicitVibrato = bounded(request.value("vibrato", 0), 0, 31);
     int midiVibrato = modulation * 8 / 127;
@@ -701,7 +713,9 @@ static CompileStats fillSong(DivEngine& engine, const json& request) {
       if (rowIndex >= rowCapacity) continue;
       bendByRow[rowIndex] = bend.value("value", 8192); // last MIDI state wins inside one tracker row
     }
-    for (const auto& [rowIndex,bendValue] : bendByRow) {
+    for (const auto& bendEntry : bendByRow) {
+      const int rowIndex = bendEntry.first;
+      const int bendValue = bendEntry.second;
       int order = rowIndex / sub->patLen, row = rowIndex % sub->patLen;
       DivPattern* pattern = sub->pat[voice].getPattern(order, true);
       double semitones = (bendValue - 8192) / 8192.0 * bendRange;
@@ -732,7 +746,9 @@ static CompileStats fillSong(DivEngine& engine, const json& request) {
       if (rowIndex >= rowCapacity) continue;
       controllerByRow[rowIndex] = point; // one representable state per row
     }
-    for (const auto& [rowIndex,point] : controllerByRow) {
+    for (const auto& controllerEntry : controllerByRow) {
+      const int rowIndex = controllerEntry.first;
+      const auto& point = controllerEntry.second;
       int order = rowIndex / sub->patLen, row = rowIndex % sub->patLen;
       DivPattern* pattern = sub->pat[voice].getPattern(order, true);
       int volume = bounded(point.value("volume", 127), 0, 127);
@@ -740,8 +756,8 @@ static CompileStats fillSong(DivEngine& engine, const json& request) {
       int effectiveVolume = (velocity * expression * volume + 8064) / (127 * 127);
       int maxVolume = engine.getMaxVolumeChan(voice);
       pattern->newData[row][DIV_PAT_VOL] = (short)bounded((effectiveVolume * maxVolume + 63) / 127, 0, maxVolume);
-      auto [leftPan,rightPan] = panLevels(point.value("pan", 64));
-      setStateEffect(pattern, row, 0x08, (leftPan << 4) | rightPan, "controller panning");
+      const auto pan = panLevels(point.value("pan", 64));
+      setStateEffect(pattern, row, 0x08, (pan.first << 4) | pan.second, "controller panning");
       int modulation = bounded(std::max(point.value("modulation", 0), point.value("aftertouch", 0)), 0, 127);
       writeVibrato(pattern, row, modulation * 8 / 127);
     }

@@ -39,57 +39,75 @@ public sealed class DownloadJobMonitor : IDisposable
     {
         while (!ct.IsCancellationRequested)
         {
-            await _processManager.SyncDownloadStatusesAsync(ct).ConfigureAwait(false);
-            var processRows = _processManager.GetTrackedProcessRows();
-            foreach (var row in processRows)
+            try
             {
-                var processJobId = row.TryGetValue("id", out var id) ? id?.ToString() : null;
-                var status = row.TryGetValue("status", out var statusValue) ? statusValue?.ToString() : null;
-                if (string.IsNullOrWhiteSpace(processJobId) || string.IsNullOrWhiteSpace(status))
+                await _processManager.SyncDownloadStatusesAsync(ct).ConfigureAwait(false);
+                var processRows = _processManager.GetTrackedProcessRows();
+                foreach (var row in processRows)
                 {
-                    continue;
-                }
-
-                foreach (var job in _jobTracker.GetAll())
-                {
-                    if (job.ExternalId != processJobId)
+                    var processJobId = row.TryGetValue("id", out var id) ? id?.ToString() : null;
+                    var status = row.TryGetValue("status", out var statusValue) ? statusValue?.ToString() : null;
+                    if (string.IsNullOrWhiteSpace(processJobId) || string.IsNullOrWhiteSpace(status))
                     {
                         continue;
                     }
 
-                    var nextStatus = status.ToLowerInvariant() switch
+                    foreach (var job in _jobTracker.GetAll())
                     {
-                        "completed" => JobStatus.Succeeded,
-                        "failed" => JobStatus.Failed,
-                        "cancelled" => JobStatus.Cancelled,
-                        "paused" => JobStatus.Paused,
-                        _ => JobStatus.Running
-                    };
-                    var nextProgress = nextStatus == JobStatus.Succeeded ? 1.0 :
-                        row.TryGetValue("progress", out var progressValue) && double.TryParse(progressValue?.ToString(), out var progress)
-                            ? Math.Clamp(progress, 0, 1)
-                            : job.Progress;
-                    var error = row.TryGetValue("error", out var errorValue) ? errorValue?.ToString() : null;
+                        if (job.ExternalId != processJobId)
+                        {
+                            continue;
+                        }
 
-                    if (job.Status == nextStatus
-                        && (nextStatus != JobStatus.Failed || string.Equals(job.Error, error, StringComparison.Ordinal)))
-                    {
-                        continue;
+                        var nextStatus = status.ToLowerInvariant() switch
+                        {
+                            "completed" => JobStatus.Succeeded,
+                            "failed" => JobStatus.Failed,
+                            "cancelled" => JobStatus.Cancelled,
+                            "paused" => JobStatus.Paused,
+                            _ => JobStatus.Running
+                        };
+                        var nextProgress = nextStatus == JobStatus.Succeeded ? 1.0 :
+                            row.TryGetValue("progress", out var progressValue) && double.TryParse(progressValue?.ToString(), out var progress)
+                                ? Math.Clamp(progress, 0, 1)
+                                : job.Progress;
+                        var error = row.TryGetValue("error", out var errorValue) ? errorValue?.ToString() : null;
+
+                        if (job.Status == nextStatus
+                            && (nextStatus != JobStatus.Failed || string.Equals(job.Error, error, StringComparison.Ordinal)))
+                        {
+                            continue;
+                        }
+
+                        _jobTracker.Update(job.Id, current => current with
+                        {
+                            Status = nextStatus,
+                            Progress = nextProgress,
+                            Error = nextStatus == JobStatus.Failed ? error : current.Error,
+                            Metadata = nextStatus == JobStatus.Succeeded
+                                ? MergeArtifactMetadata(current.Metadata, row)
+                                : current.Metadata
+                        });
                     }
-
-                    _jobTracker.Update(job.Id, current => current with
-                    {
-                        Status = nextStatus,
-                        Progress = nextProgress,
-                        Error = nextStatus == JobStatus.Failed ? error : current.Error,
-                        Metadata = nextStatus == JobStatus.Succeeded
-                            ? MergeArtifactMetadata(current.Metadata, row)
-                            : current.Metadata
-                    });
                 }
             }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (Exception exception)
+            {
+                Console.Error.WriteLine($"download-job-monitor iteration failed type={exception.GetType().Name}: {exception.Message}");
+            }
 
-            await Task.Delay(TimeSpan.FromSeconds(1), ct).ConfigureAwait(false);
+            try
+            {
+                await Task.Delay(TimeSpan.FromSeconds(1), ct).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                break;
+            }
         }
     }
 

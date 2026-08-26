@@ -9,10 +9,10 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="coverlet.collector" Version="6.0.0" />
-    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.8.0" />
-    <PackageReference Include="xunit" Version="2.5.3" />
-    <PackageReference Include="xunit.runner.visualstudio" Version="2.5.3" />
+    <PackageReference Include="coverlet.collector" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
   </ItemGroup>
 
   <ItemGroup>
@@ -37,12 +37,6 @@
     <ProjectReference Include="..\TorrentBot.Plugins.BotControl\TorrentBot.Plugins.BotControl.csproj" />
     <ProjectReference Include="..\TorrentBot.Adapters.Telegram\TorrentBot.Adapters.Telegram.csproj" />
     <ProjectReference Include="..\TorrentBot.Plugins.Tools\TorrentBot.Plugins.Tools.csproj" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <Compile Remove="Integration\FullStackIntegrationTests.cs" />
-    <Compile Remove="Integration\PhasesIntegrationTests.cs" />
-    <Compile Remove="Unit\ResponseConstructionTests.cs" />
   </ItemGroup>
 
 </Project>

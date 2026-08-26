@@ -5,6 +5,9 @@ namespace TorrentBot.Plugins.Downloads.Downloaders;
 
 public sealed class TorrentDownloader : IDownloader
 {
+    private static readonly string[] TerminalStates =
+        ["completed", "seeding", "uploading", "stalledup", "missingfiles", "error"];
+
     private readonly IJackettClient _jackett;
     private readonly IQBittorrentClient _qBittorrent;
     private IReadOnlyList<TorrentSearchResult> _lastSearchResults = [];
@@ -89,6 +92,20 @@ public sealed class TorrentDownloader : IDownloader
 
     public Task CancelAsync(string downloadId, CancellationToken ct = default) =>
         _qBittorrent.DeleteAsync(downloadId, deleteFiles: false, ct);
+
+    public async Task<int> CancelAllAsync(CancellationToken ct = default)
+    {
+        var torrents = await _qBittorrent.ListTorrentsAsync(ct).ConfigureAwait(false);
+        var active = torrents
+            .Where(t => t.Progress < 1.0
+                || !TerminalStates.Contains(t.State.Trim().ToLowerInvariant(), StringComparer.Ordinal))
+            .ToList();
+
+        foreach (var torrent in active)
+            await _qBittorrent.DeleteAsync(torrent.Hash, deleteFiles: false, ct).ConfigureAwait(false);
+
+        return active.Count;
+    }
 
     private string ResolveStartUrl(DownloadStartRequest request)
     {

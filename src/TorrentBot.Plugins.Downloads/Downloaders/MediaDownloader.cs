@@ -10,14 +10,8 @@ namespace TorrentBot.Plugins.Downloads.Downloaders;
 /// The process is intentionally isolated behind IDownloader so torrent jobs keep
 /// using the existing qBittorrent integration.
 /// </summary>
-public sealed class MediaDownloader : IDownloader
+public sealed class MediaDownloader : IDownloader, IDisposable
 {
-    private static readonly string[] AllowedHosts =
-    [
-        "youtube.com", "youtu.be", "facebook.com", "fb.watch", "dailymotion.com", "dai.ly",
-        "vimeo.com", "instagram.com", "tiktok.com"
-    ];
-
     private readonly ConcurrentDictionary<string, MediaEntry> _downloads = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _userGates = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim _downloadGate;
@@ -31,6 +25,7 @@ public sealed class MediaDownloader : IDownloader
     private readonly int _maxConcurrency;
     private readonly int _maxPerUser;
     private readonly int _timeoutSeconds;
+    private readonly int _maxClipSeconds;
     private readonly bool _enabled;
 
     public MediaDownloader(
@@ -42,6 +37,7 @@ public sealed class MediaDownloader : IDownloader
         int? maxConcurrency = null,
         int? maxPerUser = null,
         int? timeoutSeconds = null,
+        int? maxClipSeconds = null,
         bool? enabled = null)
     {
         _ytDlpPath = ytDlpPath ?? Environment.GetEnvironmentVariable("YTDLP_PATH") ?? "yt-dlp";
@@ -67,6 +63,7 @@ public sealed class MediaDownloader : IDownloader
         _maxConcurrency = ReadPositiveSetting(maxConcurrency, "MEDIA_DOWNLOAD_MAX_CONCURRENCY", 4);
         _maxPerUser = ReadPositiveSetting(maxPerUser, "MEDIA_DOWNLOAD_MAX_PER_USER", 2);
         _timeoutSeconds = ReadPositiveSetting(timeoutSeconds, "MEDIA_DOWNLOAD_TIMEOUT_SECONDS", 1_200);
+        _maxClipSeconds = ReadPositiveSetting(maxClipSeconds, "MEDIA_DOWNLOAD_MAX_CLIP_SECONDS", 10);
         _enabled = ReadBooleanSetting(enabled, "MEDIA_DOWNLOAD_ENABLED", true);
         _downloadGate = new SemaphoreSlim(_maxConcurrency, _maxConcurrency);
     }
@@ -175,6 +172,40 @@ public sealed class MediaDownloader : IDownloader
         return Task.CompletedTask;
     }
 
+    public Task<int> CancelAllAsync(CancellationToken ct = default)
+    {
+        var active = _downloads.Values
+            .Where(entry => entry.Status is not ("completed" or "failed" or "cancelled"))
+            .Select(entry => entry.Id)
+            .ToList();
+
+        foreach (var id in active)
+        {
+            ct.ThrowIfCancellationRequested();
+            CancelAsync(id, ct).GetAwaiter().GetResult();
+        }
+
+        return Task.FromResult(active.Count);
+    }
+
+    internal int ClearHistory()
+    {
+        var historical = _downloads
+            .Where(pair => pair.Value.Status is "completed" or "failed" or "cancelled")
+            .Select(pair => pair.Key)
+            .ToList();
+        foreach (var id in historical)
+            _downloads.TryRemove(id, out _);
+        return historical.Count;
+    }
+
+    internal IReadOnlyList<string> GetActiveTemporaryDirectories() =>
+        _downloads.Values
+            .Where(entry => entry.Status is not ("completed" or "failed" or "cancelled")
+                && !string.IsNullOrWhiteSpace(entry.TempDirectory))
+            .Select(entry => Path.GetFullPath(entry.TempDirectory!))
+            .ToList();
+
     internal IReadOnlyList<Dictionary<string, object?>> GetSnapshotRows() =>
         _downloads.Values.Select(entry => new Dictionary<string, object?>
         {
@@ -279,6 +310,7 @@ public sealed class MediaDownloader : IDownloader
                     OutputPath = subtitleDestination,
                     Process = null
                 });
+                Log(entry, $"completed format=subtitles path={subtitleDestination} size={subtitleSize}");
                 return;
             }
 
@@ -314,6 +346,7 @@ public sealed class MediaDownloader : IDownloader
                 OutputPath = destination,
                 Process = null
             });
+            Log(entry, $"completed format={entry.Format} path={destination} size={size}");
     }
 
     private async Task<MediaProbe> ProbeAsync(string url, CancellationToken ct)
@@ -323,13 +356,21 @@ public sealed class MediaDownloader : IDownloader
         AddCookieArguments(arguments, url);
         arguments.AddRange(["--dump-single-json", "--no-playlist", "--skip-download", url]);
         using var process = StartProcess(_ytDlpPath, arguments, Directory.GetCurrentDirectory());
-        using var cancellation = ct.Register(() => TryKill(process));
-        var outputTask = process.StandardOutput.ReadToEndAsync(ct);
-        var errorTask = process.StandardError.ReadToEndAsync(ct);
-        await process.WaitForExitAsync(ct).ConfigureAwait(false);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(_timeoutSeconds));
+        using var cancellation = timeout.Token.Register(() => TryKill(process));
+        var outputTask = process.StandardOutput.ReadToEndAsync();
+        var errorTask = process.StandardError.ReadToEndAsync();
+        try
+        {
+            await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested && timeout.IsCancellationRequested)
+        {
+            throw new TimeoutException($"Odczyt materiału przekroczył limit {_timeoutSeconds} s.");
+        }
         var output = await outputTask.ConfigureAwait(false);
         var error = await errorTask.ConfigureAwait(false);
-        await process.WaitForExitAsync(ct).ConfigureAwait(false);
         if (process.ExitCode != 0)
         {
             throw new InvalidOperationException(string.IsNullOrWhiteSpace(error) ? "Nie udało się odczytać materiału." : Tail(error));
@@ -357,7 +398,7 @@ public sealed class MediaDownloader : IDownloader
         using var cancellation = processToken.Register(() => TryKill(process));
         var stdoutTask = ReadStreamAsync(process.StandardOutput, entry);
         var stderrTask = ReadStreamAsync(process.StandardError, entry);
-        var waitTask = process.WaitForExitAsync();
+        var waitTask = process.WaitForExitAsync(processToken);
         await Task.WhenAll(stdoutTask, stderrTask, waitTask).ConfigureAwait(false);
 
         var stdout = await stdoutTask.ConfigureAwait(false);
@@ -538,10 +579,9 @@ public sealed class MediaDownloader : IDownloader
         if (!Uri.TryCreate(raw, UriKind.Absolute, out var uri)
             || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
             || !string.IsNullOrWhiteSpace(uri.UserInfo)
-            || !AllowedHosts.Any(host => uri.Host.Equals(host, StringComparison.OrdinalIgnoreCase)
-                || uri.Host.EndsWith("." + host, StringComparison.OrdinalIgnoreCase)))
+            || !MediaUrlPolicy.IsPublicHttpUrl(uri.ToString()))
         {
-            throw new ArgumentException("Obsługiwane są wyłącznie publiczne URL-e YouTube, Facebook, Dailymotion, Vimeo, Instagram i TikTok.", nameof(raw));
+            throw new ArgumentException("Podaj publiczny URL HTTP(S) bez danych logowania; obsługiwane są extractory yt-dlp.", nameof(raw));
         }
 
         return uri.ToString();
@@ -586,7 +626,7 @@ public sealed class MediaDownloader : IDownloader
         return new SubtitleOptions(languages.Length == 0 ? "all" : string.Join(',', languages), includeAuto);
     }
 
-    private static MediaClip? ParseClip(string? rawStart, string? rawEnd, double? durationSeconds)
+    private MediaClip? ParseClip(string? rawStart, string? rawEnd, double? durationSeconds)
     {
         if (string.IsNullOrWhiteSpace(rawStart) && string.IsNullOrWhiteSpace(rawEnd))
         {
@@ -606,6 +646,11 @@ public sealed class MediaDownloader : IDownloader
             throw new ArgumentException("Koniec fragmentu wykracza poza długość materiału.");
         }
 
+        if (end - start > TimeSpan.FromSeconds(_maxClipSeconds))
+        {
+            throw new ArgumentException($"Fragment może mieć maksymalnie {_maxClipSeconds} sekund.");
+        }
+
         return new MediaClip(FormatTimestamp(start), FormatTimestamp(end));
     }
 
@@ -618,7 +663,7 @@ public sealed class MediaDownloader : IDownloader
             return false;
         }
 
-        var values = fields.Select(int.Parse).ToArray();
+        var values = fields.Select(value => int.Parse(value, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
         var seconds = values[^1];
         var minutes = values.Length >= 2 ? values[^2] : 0;
         var hours = values.Length == 3 ? values[0] : 0;
@@ -632,7 +677,18 @@ public sealed class MediaDownloader : IDownloader
     }
 
     private static string FormatTimestamp(TimeSpan value) =>
-        value.TotalHours >= 1 ? value.ToString(@"hh\:mm\:ss") : value.ToString(@"mm\:ss");
+        value.TotalHours >= 1
+            ? value.ToString(@"hh\:mm\:ss", System.Globalization.CultureInfo.InvariantCulture)
+            : value.ToString(@"mm\:ss", System.Globalization.CultureInfo.InvariantCulture);
+
+    public void Dispose()
+    {
+        _downloadGate.Dispose();
+        foreach (var gate in _userGates.Values)
+        {
+            gate.Dispose();
+        }
+    }
 
     private void Update(string id, Func<MediaEntry, MediaEntry> updater)
     {
@@ -731,11 +787,18 @@ public sealed class MediaDownloader : IDownloader
             return expected;
         }
 
+        var extensions = format.Equals("mp3", StringComparison.OrdinalIgnoreCase)
+            ? new[] { ".mp3" }
+            : new[] { ".mp4", ".mkv", ".webm", ".mov", ".avi" };
         return Directory.EnumerateFiles(directory)
-            .Where(path => !path.EndsWith(".part", StringComparison.OrdinalIgnoreCase)
+            .Where(path => extensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase)
+                && !path.EndsWith(".part", StringComparison.OrdinalIgnoreCase)
                 && !path.EndsWith(".ytdl", StringComparison.OrdinalIgnoreCase)
                 && !path.EndsWith(".json", StringComparison.OrdinalIgnoreCase)
-                && !Path.GetFileNameWithoutExtension(path).Contains(".f", StringComparison.OrdinalIgnoreCase))
+                && !System.Text.RegularExpressions.Regex.IsMatch(
+                    Path.GetFileNameWithoutExtension(path),
+                    @"\.f\d+$",
+                    System.Text.RegularExpressions.RegexOptions.IgnoreCase))
             .OrderByDescending(File.GetLastWriteTimeUtc)
             .FirstOrDefault();
     }

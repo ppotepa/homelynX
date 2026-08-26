@@ -1,3 +1,4 @@
+using TorrentBot.Contracts.Bus;
 using TorrentBot.Contracts.Bus.Events;
 using TorrentBot.Engine.Bus;
 using TorrentBot.Engine.Tests.Support;
@@ -15,9 +16,13 @@ public sealed class SqliteEventOutboxTests
 
         bus.Publish(new ConversationStateChangedEvent("chat-1", "admin", 1, "pending_added"), ctx);
 
-        await Task.Delay(100);
+        IReadOnlyList<OutboxEntry> entries = [];
+        for (var attempt = 0; attempt < 40 && entries.Count == 0; attempt++)
+        {
+            await Task.Delay(25);
+            entries = outbox.ReadRecent(10);
+        }
 
-        var entries = outbox.ReadRecent(10);
         Assert.Contains(entries, e =>
             e.EventType == nameof(ConversationStateChangedEvent)
             && e.TraceId == "trace-outbox"

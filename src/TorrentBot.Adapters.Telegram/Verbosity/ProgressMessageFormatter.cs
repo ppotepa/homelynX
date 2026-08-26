@@ -51,6 +51,8 @@ public sealed class ProgressMessageFormatter
                     _heartbeat = detail;
                     break;
                 case "chiptune:parsed":
+                case "chiptune:profile":
+                case "chiptune:planned":
                 case "chiptune:composed":
                 case "chiptune:arranged":
                 case "chiptune:rendering":

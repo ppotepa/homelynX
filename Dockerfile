@@ -11,7 +11,7 @@ RUN cmake -S /furnace -B /furnace/build \
       -DBUILD_GUI=OFF -DUSE_SDL2=OFF -DUSE_RTMIDI=OFF -DWITH_LOCALE=OFF \
       -DWITH_DEMOS=OFF -DWITH_INSTRUMENTS=OFF -DWITH_WAVETABLES=OFF \
       -DWITH_JACK=OFF -DWITH_PORTAUDIO=OFF -DUSE_BACKWARD=OFF \
-      -DCMAKE_CXX_FLAGS="-include climits -include cstring" \
+      -DCMAKE_CXX_FLAGS="-include climits -include cstring -include algorithm" \
     && cmake --build /furnace/build --parallel 2
 COPY native/chiptune-renderer/main.cpp /furnace/src/main.cpp
 RUN touch /furnace/src/main.cpp \
@@ -20,6 +20,7 @@ RUN touch /furnace/src/main.cpp \
 
 FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
 WORKDIR /src
+COPY Directory.Build.props Directory.Packages.props ./
 COPY src/ ./src/
 RUN dotnet restore src/TorrentBot2.sln
 RUN dotnet publish src/TorrentBot.Adapters.Telegram.Host/TorrentBot.Adapters.Telegram.Host.csproj -c Release -o /app/publish --no-restore

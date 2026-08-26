@@ -11,10 +11,17 @@ public static class SlashCommandRouting
             ["/download_search"] = "torrent.search",
             ["/list"] = "system.help",
             ["/commands"] = "system.help",
-            ["/disk"] = "system.disk_usage",
+            ["/disk"] = "maintenance.disk",
             ["/time"] = "tools.time",
             ["/service"] = "tools.services",
             ["/download_media"] = "download.start_media",
+            ["/orphans"] = "maintenance.cleanup",
+            ["/clear_all"] = "maintenance.cleanup",
+            ["/delete_failed"] = "maintenance.cleanup",
+            ["/delete_incomplete"] = "maintenance.cleanup",
+            ["/clear_cache"] = "maintenance.cleanup",
+            ["/duplicates"] = "maintenance.duplicates",
+            ["/clear_history"] = "maintenance.clear_history",
         };
 
     public static string NormalizeCommand(string raw)
@@ -36,12 +43,24 @@ public static class SlashCommandRouting
 
     public static IReadOnlyDictionary<string, object?>? ParseParameters(string command, string? remainder)
     {
+        var normalized = NormalizeCommand(command);
         if (string.IsNullOrWhiteSpace(remainder))
         {
+            if (normalized.Equals("/orphans", StringComparison.OrdinalIgnoreCase))
+                return new Dictionary<string, object?> { ["scope"] = "orphaned" };
+            if (normalized.Equals("/clear_all", StringComparison.OrdinalIgnoreCase))
+                return new Dictionary<string, object?> { ["scope"] = "all" };
+            if (normalized.Equals("/delete_failed", StringComparison.OrdinalIgnoreCase))
+                return new Dictionary<string, object?> { ["scope"] = "failed" };
+            if (normalized.Equals("/delete_incomplete", StringComparison.OrdinalIgnoreCase))
+                return new Dictionary<string, object?> { ["scope"] = "incomplete" };
+            if (normalized.Equals("/clear_cache", StringComparison.OrdinalIgnoreCase))
+                return new Dictionary<string, object?> { ["scope"] = "cache" };
+            if (normalized.Equals("/clear_history", StringComparison.OrdinalIgnoreCase))
+                return new Dictionary<string, object?>();
             return null;
         }
 
-        var normalized = NormalizeCommand(command);
         return normalized switch
         {
             "/search" or "/torrent_search" or "/download_search" =>
@@ -58,6 +77,12 @@ public static class SlashCommandRouting
             "/download" => ParseKeyValuePairs(remainder),
             "/download_media" => ParseMediaParameters(remainder),
             "/pause" or "/resume" or "/cancel" => ParseControlParameters(remainder),
+            "/cleanup" or "/cancel_all" or "/clear_history" => ParseMaintenanceParameters(remainder),
+            "/orphans" => ParseMaintenanceParameters($"scope=orphaned {remainder}"),
+            "/clear_all" => ParseMaintenanceParameters($"scope=all {remainder}"),
+            "/delete_failed" => ParseMaintenanceParameters($"scope=failed {remainder}"),
+            "/delete_incomplete" => ParseMaintenanceParameters($"scope=incomplete {remainder}"),
+            "/clear_cache" => ParseMaintenanceParameters($"scope=cache {remainder}"),
             "/torrent_pause" or "/torrent_resume" or "/torrent_delete" =>
                 new Dictionary<string, object?> { ["hash"] = remainder.Trim() },
             "/job_cancel" => new Dictionary<string, object?>
@@ -115,6 +140,27 @@ public static class SlashCommandRouting
         }
 
         return new Dictionary<string, object?> { ["id"] = remainder, ["hash"] = remainder };
+    }
+
+    private static Dictionary<string, object?> ParseMaintenanceParameters(string remainder)
+    {
+        var result = new Dictionary<string, object?>(StringComparer.Ordinal);
+        foreach (var token in remainder.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var separator = token.IndexOf('=');
+            if (separator > 0)
+            {
+                result[token[..separator]] = token[(separator + 1)..];
+                continue;
+            }
+
+            var value = token.Trim().ToLowerInvariant();
+            if (value is "preview" or "apply") result["action"] = value;
+            else if (value is "temp" or "tmp" or "incomplete" or "downloads" or "failed" or "cache" or "all" or "media" or "torrent" or "torrents" or "orphaned" or "orphans") result["scope"] = value;
+            else if (value is "confirm") result["confirm"] = value;
+            else if (value.Length > 1 && (value[^1] is 'm' or 'h' or 'd')) result["olderThan"] = value;
+        }
+        return result;
     }
 
     private static Dictionary<string, object?> ParseMediaParameters(string remainder)

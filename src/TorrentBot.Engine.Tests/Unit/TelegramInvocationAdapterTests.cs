@@ -35,6 +35,17 @@ public sealed class TelegramInvocationAdapterTests
     }
 
     [Fact]
+    public void Bare_url_from_a_yt_dlp_supported_domain_is_a_media_download()
+    {
+        var invocation = new TelegramInvocationAdapter().ToInvocation(
+            new TelegramUpdate(1, "user", "https://example.video/watch/abc mp4 720"),
+            new UserContext("user", [], "default"));
+
+        Assert.Equal("download.start_media", invocation.CapabilityName);
+        Assert.Equal("media", invocation.Parameters!["provider"]);
+    }
+
+    [Fact]
     public void Chiptune_callback_maps_to_explicit_tool_capability()
     {
         var invocation=new TelegramInvocationAdapter().ToInvocation(new TelegramUpdate(1,"user",CallbackData:"ct:abcdefghijkl:chip"),new UserContext("user",[],"default"));

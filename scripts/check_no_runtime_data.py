@@ -9,12 +9,18 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNTIME_PATHS = [
+    "results",
+    "e2e-tests/results",
+    "e2e-tests/tests/results",
+    "e2e-tests/helpers/results",
+    "e2e-tests/test-run-output.log",
     "data/llm-audit",
     "e2e/reports",
     "llm-data",
     "jellyfin-config",
     "zerotier-one",
 ]
+RUNTIME_SUFFIXES = (".db", ".db-shm", ".db-wal", ".sqlite", ".sqlite3", ".log")
 
 
 def main() -> int:
@@ -35,6 +41,15 @@ def main() -> int:
             tracked = []
         if tracked:
             offending.extend(tracked)
+
+    tracked_files = subprocess.check_output(
+        ["git", "-C", str(root), "ls-files"], text=True, stderr=subprocess.DEVNULL
+    ).splitlines()
+    offending.extend(
+        path for path in tracked_files
+        if Path(path).suffix.lower() in RUNTIME_SUFFIXES
+        or path.endswith("e2e-tests/config.env")
+    )
 
     if offending:
         print("Runtime data detected in git-tracked paths:")

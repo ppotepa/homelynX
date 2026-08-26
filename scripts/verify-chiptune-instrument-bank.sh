@@ -94,7 +94,15 @@ assert_distinct c64_8580 lead bass 0 pulse 57
 assert_distinct pokey lead bass 0 pokey 57
 assert_distinct atari2600 lead bass 0 tia 57
 assert_distinct pcspeaker lead pluck 0 beeper 69
-assert_distinct zx_spectrum lead pluck 0 beeper 69
+# The ZX SFX-like beeper has no independent timbre control comparable to the
+# other targets. Verify that both semantic patches remain audible, but do not
+# require different PCM for hardware that intentionally collapses them.
+zx_lead="$workdir/zx_spectrum-lead.wav"
+zx_pluck="$workdir/zx_spectrum-pluck.wav"
+render_patch zx_spectrum lead 0 beeper 69 "$zx_lead"
+render_patch zx_spectrum pluck 0 beeper 69 "$zx_pluck"
+assert_audible "$zx_lead" "zx_spectrum/lead"
+assert_audible "$zx_pluck" "zx_spectrum/pluck"
 
 # A section-level instrument change must survive dense instrument IDs and be
 # accepted on the same hardware voice without losing the second Note On.

@@ -7,9 +7,22 @@ public sealed class ToolsStore
     private readonly string _connectionString;
     public ToolsStore(string? path)
     {
-        path = string.IsNullOrWhiteSpace(path) ? Path.Combine("data", "homelynx-tools.db") : path;
+        path = string.IsNullOrWhiteSpace(path) ? DefaultDatabasePath() : path;
         var dir = Path.GetDirectoryName(Path.GetFullPath(path)); if (!string.IsNullOrWhiteSpace(dir)) Directory.CreateDirectory(dir);
         _connectionString = new SqliteConnectionStringBuilder { DataSource = path }.ToString(); Initialize(); MigrateNotes();
+    }
+    internal static string DefaultDatabasePath()
+    {
+        var dataHome = Environment.GetEnvironmentVariable("XDG_DATA_HOME");
+        if (string.IsNullOrWhiteSpace(dataHome))
+        {
+            var userHome = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            dataHome = string.IsNullOrWhiteSpace(userHome) ? null : Path.Combine(userHome, ".local", "share");
+        }
+
+        return string.IsNullOrWhiteSpace(dataHome)
+            ? Path.Combine("data", "homelynx-tools.db")
+            : Path.Combine(dataHome, "homelynx", "homelynx-tools.db");
     }
     private void Initialize() { using var c = new SqliteConnection(_connectionString); c.Open(); using var cmd = c.CreateCommand(); cmd.CommandText = @"PRAGMA journal_mode=WAL;
 CREATE TABLE IF NOT EXISTS notes(id INTEGER PRIMARY KEY AUTOINCREMENT,user_id TEXT NOT NULL,body TEXT NOT NULL,created TEXT NOT NULL);

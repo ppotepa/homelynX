@@ -48,7 +48,13 @@ internal static class VoiceAllocator
                     ? preferred
                     : BestFreeVoice(voices, voiceUntil, preferredVoice, voiceKey, note.StartTick);
 
-                if (voice < 0 && spec.Fidelity != "strict" && note.Role != TrackRole.Drums && groupNotes.Length > 1)
+                // Recognizable is the default for imported MIDI: protecting a
+                // lead/bass span is more useful than chopping it into a tiny
+                // arpeggio whenever a lower-priority chord tone collides at
+                // the same onset. Preserve mode explicitly opts into that
+                // time-sharing strategy; balanced keeps its legacy fallback.
+                if (voice < 0 && spec.Fidelity is not ("strict" or "recognizable") &&
+                    note.Role != TrackRole.Drums && groupNotes.Length > 1)
                 {
                     var arpVoice = voices.FirstOrDefault(candidate =>
                         arpCursor.ContainsKey((note.StartTick, candidate)) ||
@@ -412,7 +418,8 @@ internal static class VoiceAllocator
             note.Pan, note.Expression, note.PitchBend, note.PitchBendRange, note.Program,
             note.NoteCutTicks, note.NoteDelayTicks, note.Retrigger, note.PitchSlide, note.VolumeSlide,
             note.Volume, note.Modulation, note.Aftertouch, note.ReleaseVelocity, note.PitchBends, note.ControllerChanges,
-            voiceClass.ToString().ToLowerInvariant(), note.Section, note.SectionIntensity);
+            voiceClass.ToString().ToLowerInvariant(), note.Section, note.SectionIntensity,
+            note.SourceTrack, note.SourceChannel, note.Bank);
     }
 
     private static int PercussionFamily(int pitch) => pitch switch
