@@ -26,6 +26,7 @@ public interface IEngineContext
     void UpdateJob(string jobId, Func<Job, Job> updater);
     Job? GetJob(string jobId);
     IReadOnlyList<Job> ListJobs();
+    Task<JobCancellationResult> CancelJobAsync(string jobId, CancellationToken ct = default);
 
     Task<QueryResult> QueryAsync(string source, QuerySpec spec, CancellationToken ct = default);
     IReadOnlyList<QuerySourceMeta> GetQuerySourceManifests();

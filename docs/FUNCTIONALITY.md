@@ -11,8 +11,9 @@ Typical flow:
 1. `/search <query>` searches through Jackett and stores the displayed result set for the current session.
 2. `/select <index>` or a Telegram selection button selects an item from that stored result set.
 3. Protected download/start actions use the normal confirmation mechanism where required.
-4. `/downloads`, `/torrents`, `/pause`, `/resume` and `/cancel` expose current transfer control.
-5. Maintenance commands keep cleanup explicit and bounded:
+4. `/downloads`, `/torrents`, `/pause`, `/resume` and `/cancel` expose current transfer control. `/cancel <job-id>` cancels the tracked job and its external process; `/job_cancel` remains an alias.
+5. `/jobs` lists active jobs owned by the current user. `/jobs all` includes terminal jobs for administrators.
+6. Maintenance commands keep cleanup explicit and bounded:
    - `/cleanup [preview|apply] [temp|incomplete|failed|cache|all] [olderThan=24h]` previews first; applying requires the literal `confirm`.
    - `/cancel_all [media|torrents|all]` requests confirmation, cancels active jobs, preserves completed files/torrent payloads, and may remove media work directories.
    - `/disk` reports free space and usage of download/cache roots.

@@ -98,6 +98,11 @@ public sealed class EngineContext : IEngineContext
 
     public IReadOnlyList<Job> ListJobs() => _jobTracker.GetAll().ToList();
 
+    public Task<JobCancellationResult> CancelJobAsync(string jobId, CancellationToken ct = default) =>
+        _serviceResolver(typeof(IEngine)) is IEngine engine
+            ? engine.CancelJobAsync(jobId, CurrentUser, RequestContext, ct)
+            : Task.FromResult(new JobCancellationResult(false, "Job cancellation service is not available."));
+
     public Task<QueryResult> QueryAsync(string source, QuerySpec spec, CancellationToken ct = default) =>
         _repositories.QueryAsync(source, spec, ct);
 

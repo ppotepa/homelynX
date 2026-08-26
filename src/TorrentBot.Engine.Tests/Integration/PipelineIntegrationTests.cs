@@ -6,12 +6,64 @@ using TorrentBot.Integrations.Fakes;
 using TorrentBot.Integrations.Models;
 using TorrentBot.Presentation;
 using TorrentBot.Plugins.Downloads;
+using TorrentBot.Contracts.Context;
+using TorrentBot.Contracts.Invocation;
+using TorrentBot.Contracts.Jobs;
 
 namespace TorrentBot.Engine.Tests.Integration;
 
 [Collection("FullStack")]
 public sealed class PipelineIntegrationTests
 {
+    [Fact]
+    public async Task Cancel_job_cancels_external_download_and_marks_job_terminal()
+    {
+        var qbit = new FakeQBittorrentClient();
+        var engine = EngineBootstrap.Create(downloadsPlugin: new DownloadsPlugin(new FakeJackettClient(), qbit));
+        await engine.StartAsync();
+        try
+        {
+            var user = new TorrentBot.Acl.AclService().ResolveUser("admin");
+            var request = new RequestContext("trace-cancel", "inv-cancel", user.UserId, source: "test");
+            var parameters = new Dictionary<string, object?> { ["magnet"] = "magnet:?xt=urn:btih:cancel-test" };
+            var first = await engine.SubmitAsync(new Invocation
+            {
+                IsExplicit = true,
+                CapabilityName = "download.start",
+                Parameters = parameters,
+                RequestContext = request,
+                User = user
+            });
+
+            var confirmationData = Assert.IsType<Dictionary<string, object?>>(first.CapabilityResult?.Data);
+            var token = confirmationData["confirmationToken"]?.ToString();
+            Assert.False(string.IsNullOrWhiteSpace(token));
+            parameters["confirmationToken"] = token;
+            var started = await engine.SubmitAsync(new Invocation
+            {
+                IsExplicit = true,
+                CapabilityName = "download.start",
+                Parameters = parameters,
+                RequestContext = request,
+                User = user
+            });
+
+            Assert.True(started.Success, started.Error);
+            var jobId = started.CapabilityResult?.JobId;
+            Assert.False(string.IsNullOrWhiteSpace(jobId));
+
+            var cancelled = await engine.CancelJobAsync(jobId!, user, request);
+
+            Assert.True(cancelled.Success, cancelled.Message);
+            Assert.Equal(JobStatus.Cancelled, engine.GetJob(jobId!)!.Status);
+            Assert.Empty(await qbit.ListTorrentsAsync());
+        }
+        finally
+        {
+            await engine.StopAsync();
+        }
+    }
+
     [Fact]
     public async Task Pipeline_search_renders_paginated_telegram_output()
     {

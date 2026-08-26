@@ -90,4 +90,18 @@ public sealed class InMemoryJobTracker : IJobTracker
             return _jobs.Values.ToList();
         }
     }
+
+    public int PruneExpired(DateTimeOffset now)
+    {
+        lock (_gate)
+        {
+            var expired = _jobs.Values
+                .Where(job => job.ExpiresAt is { } expiresAt && expiresAt <= now && job.Status.IsTerminal())
+                .Select(job => job.Id)
+                .ToList();
+            foreach (var id in expired)
+                _jobs.Remove(id);
+            return expired.Count;
+        }
+    }
 }

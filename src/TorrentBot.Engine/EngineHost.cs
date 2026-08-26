@@ -46,6 +46,7 @@ public sealed class EngineHost : IEngine
     {
         _options = options ?? new EngineOptions();
         _registrationContext = new PluginRegistrationContext(_capabilities, _repositories);
+        _services[typeof(IEngine)] = this;
     }
 
     public bool IsRunning
@@ -163,6 +164,8 @@ public sealed class EngineHost : IEngine
     public async Task StopAsync(CancellationToken cancellationToken = default)
     {
         IInternalBus? busToDispose;
+        DownloadJobMonitor? monitorToStop;
+        IJobRunner? runnerToStop;
         lock (_lifecycleGate)
         {
             if (!_isRunning)
@@ -172,14 +175,24 @@ public sealed class EngineHost : IEngine
 
             _completionSubscription?.Dispose();
             _completionSubscription = null;
-            _downloadMonitor?.Dispose();
+            monitorToStop = _downloadMonitor;
             _downloadMonitor = null;
-            _jobRunner?.Stop();
+            runnerToStop = _jobRunner;
             _jobRunner = null;
             _isRunning = false;
             busToDispose = _bus;
             _bus = null;
             _jobTracker = null;
+        }
+
+        if (monitorToStop is not null)
+        {
+            await monitorToStop.StopAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        if (runnerToStop is not null)
+        {
+            await runnerToStop.StopAsync(cancellationToken).ConfigureAwait(false);
         }
 
         if (busToDispose is IAsyncDisposable asyncBus)
@@ -213,6 +226,85 @@ public sealed class EngineHost : IEngine
     public Job? GetJob(string jobId) => RequireJobTracker().Get(jobId);
 
     public IReadOnlyList<Job> ListJobs() => RequireJobTracker().GetAll().ToList();
+
+    public async Task<JobCancellationResult> CancelJobAsync(
+        string jobId,
+        UserContext actor,
+        IRequestContext request,
+        CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(jobId);
+        ArgumentNullException.ThrowIfNull(actor);
+        ArgumentNullException.ThrowIfNull(request);
+
+        var tracker = RequireJobTracker();
+        var job = tracker.Get(jobId);
+        if (job is null)
+        {
+            return new JobCancellationResult(false, $"Job '{jobId}' was not found.");
+        }
+
+        var isAdmin = actor.Grants.Any(grant => string.Equals(grant, "ADMIN", StringComparison.OrdinalIgnoreCase));
+        if (!isAdmin && !string.Equals(job.OwnerUserId, actor.UserId, StringComparison.Ordinal))
+        {
+            return new JobCancellationResult(false, $"Job '{jobId}' is not owned by the current user.");
+        }
+
+        if (job.Status.IsTerminal())
+        {
+            return new JobCancellationResult(
+                true,
+                $"Job '{jobId}' is already {job.Status.ToString().ToLowerInvariant()}.",
+                job,
+                AlreadyTerminal: true);
+        }
+
+        if (!job.SupportsCancellation)
+        {
+            return new JobCancellationResult(false, $"Job '{jobId}' does not support cancellation.", job);
+        }
+
+        _loggerFactory.CreateLogger("jobs").LogInformation(
+            "Cancelling job {JobId}. Status={Status} ExternalId={ExternalId} UserId={UserId} TraceId={TraceId}",
+            job.Id, job.Status, job.ExternalId, actor.UserId, request.TraceId);
+
+        if (!string.IsNullOrWhiteSpace(job.ExternalId)
+            && string.Equals(job.ExternalSystem, "download-process-manager", StringComparison.OrdinalIgnoreCase)
+            && GetService<IDownloadProcessManager>() is { } processManager)
+        {
+            await processManager.HandleCommandAsync(job.ExternalId, "cancel", null, request, ct).ConfigureAwait(false);
+        }
+
+        Job? updated = null;
+        tracker.Update(job.Id, current =>
+        {
+            if (current.Status.IsTerminal())
+            {
+                updated = current;
+                return current;
+            }
+
+            updated = current with
+            {
+                Status = JobStatus.Cancelled,
+                Metadata = AddCancellationMetadata(current.Metadata, actor.UserId)
+            };
+            return updated;
+        });
+
+        _loggerFactory.CreateLogger("jobs").LogInformation(
+            "Job {JobId} cancelled. Status={Status} UserId={UserId} TraceId={TraceId}",
+            job.Id, updated?.Status, actor.UserId, request.TraceId);
+        return new JobCancellationResult(true, $"Cancelled job '{jobId}'.", updated);
+    }
+
+    private static Dictionary<string, string> AddCancellationMetadata(Dictionary<string, string>? metadata, string userId)
+    {
+        var result = metadata is null ? new Dictionary<string, string>() : new Dictionary<string, string>(metadata);
+        result["CancelledBy"] = userId;
+        result["CancelledAtUtc"] = DateTimeOffset.UtcNow.ToString("O");
+        return result;
+    }
 
     public IDisposable Subscribe<T>(Action<CorrelatedMessage<T>> handler) where T : class =>
         RequireBus().Subscribe(handler);
@@ -349,6 +441,13 @@ public sealed class EngineHost : IEngine
         IReadOnlyDictionary<string, object?>? parameters)
     {
         if (metadata.Risk is not (RiskLevel.ConfirmationRequired or RiskLevel.Destructive or RiskLevel.Admin))
+        {
+            return null;
+        }
+
+        if (string.Equals(metadata.Name, "download.cancel", StringComparison.OrdinalIgnoreCase)
+            && parameters?.TryGetValue("jobId", out var jobId) == true
+            && !string.IsNullOrWhiteSpace(jobId?.ToString()))
         {
             return null;
         }

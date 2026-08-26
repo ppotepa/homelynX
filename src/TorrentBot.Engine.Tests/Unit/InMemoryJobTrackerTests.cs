@@ -36,4 +36,17 @@ public sealed class InMemoryJobTrackerTests
         Assert.Equal(JobStatus.Running, job!.Status);
         Assert.Equal(0.75, job.Progress);
     }
+
+    [Fact]
+    public void PruneExpired_removes_only_terminal_expired_jobs()
+    {
+        var tracker = new InMemoryJobTracker();
+        var expired = tracker.Create("expired", new { }, new JobOptions(Ttl: TimeSpan.FromMinutes(-1)));
+        tracker.Update(expired, job => job with { Status = JobStatus.Succeeded });
+        var active = tracker.Create("active", new { }, new JobOptions(Ttl: TimeSpan.FromMinutes(-1)));
+
+        Assert.Equal(1, tracker.PruneExpired(DateTimeOffset.UtcNow));
+        Assert.Null(tracker.Get(expired));
+        Assert.NotNull(tracker.Get(active));
+    }
 }

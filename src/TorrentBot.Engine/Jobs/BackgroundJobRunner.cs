@@ -15,7 +15,7 @@ public sealed record DownloadCompletedEvent(
 public interface IJobRunner
 {
     void Start(IJobTracker jobTracker, IInternalBus bus, CancellationToken cancellationToken = default);
-    void Stop();
+    Task StopAsync(CancellationToken cancellationToken = default);
 }
 
 public sealed class BackgroundJobRunner : IJobRunner, IDisposable
@@ -38,11 +38,28 @@ public sealed class BackgroundJobRunner : IJobRunner, IDisposable
         }
     }
 
-    public void Stop()
+    public async Task StopAsync(CancellationToken cancellationToken = default)
     {
+        Task? loop;
         lock (_gate)
         {
             _cts?.Cancel();
+            loop = _loop;
+        }
+
+        if (loop is not null)
+        {
+            try
+            {
+                await loop.WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+            }
+        }
+
+        lock (_gate)
+        {
             _loop = null;
             _cts?.Dispose();
             _cts = null;
@@ -54,6 +71,7 @@ public sealed class BackgroundJobRunner : IJobRunner, IDisposable
         var seenCompleted = new HashSet<string>(StringComparer.Ordinal);
         while (!ct.IsCancellationRequested)
         {
+            jobTracker.PruneExpired(DateTimeOffset.UtcNow);
             foreach (var job in jobTracker.GetAll())
             {
                 if (job.Status != JobStatus.Succeeded || !seenCompleted.Add(job.Id))
@@ -74,5 +92,5 @@ public sealed class BackgroundJobRunner : IJobRunner, IDisposable
         }
     }
 
-    public void Dispose() => Stop();
+    public void Dispose() => StopAsync().GetAwaiter().GetResult();
 }

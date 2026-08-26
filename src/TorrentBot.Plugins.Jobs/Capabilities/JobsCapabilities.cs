@@ -17,5 +17,5 @@ internal static class JobsCapabilities
         Command: "/job_cancel",
         Description: "Cancel a tracked engine job",
         Permission: "USER",
-        Risk: RiskLevel.Destructive);
+        Risk: RiskLevel.Safe);
 }

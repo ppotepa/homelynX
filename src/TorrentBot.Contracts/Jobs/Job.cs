@@ -20,3 +20,9 @@ public sealed record Job(
     DateTimeOffset UpdatedAt,
     string? ParentJobId,
     string? OwnerUserId);
+
+public sealed record JobCancellationResult(
+    bool Success,
+    string Message,
+    Job? Job = null,
+    bool AlreadyTerminal = false);

@@ -45,7 +45,7 @@ docker compose logs -f homelynx-bot
 
 - torrent search, selection and torrent control
 - download start/list/cancel
-- jobs and download completion tracking
+- jobs and download completion tracking (`/jobs`, `/jobs all`)
 - media listing and optional TTS integration
 - system status, health, metrics and capability help
 - read-only structured queries through DuckDB
@@ -84,6 +84,10 @@ Maintenance commands are explicit and safe by default:
 /cleanup preview failed olderThan=7d
 /cleanup apply failed olderThan=7d confirm
 /cancel_all                     # asks for confirmation; cancels media and torrents
+/cancel <job-id>                # immediately cancels one owned job and its real process
+/job_cancel <job-id>            # compatibility alias for /cancel
+/jobs                           # list active jobs owned by the current user
+/jobs all                       # admins may also list terminal jobs
 /disk                            # show free space and configured root usage
 /duplicates                     # find identical media files; never deletes
 /orphans                        # preview incomplete download files
@@ -99,6 +103,8 @@ Screenshots are delivered as Telegram photos when possible and automatically fal
 Chiptune rendering uses a pinned headless Furnace build in Docker for Game Boy, NES, SNES, Sega Master System, C64/SID 6581/8580, YM2612/Genesis, PC Engine, Atari TIA/POKEY, PC Speaker and ZX Beeper profiles. Composer buttons remain valid for seven days in the tools SQLite database.
 
 Telegram progress verbosity defaults to `medium`. After `plan: submitting to orchestrator`, the existing status message is refreshed every 10 seconds with elapsed time while a long operation is running. Use `verbosity full` for live pipeline stages; use `verbosity off` to disable progress edits.
+
+Job cancellation is idempotent and process-aware: cancelling a download calls the provider, marks the engine job as `Cancelled` only after the provider operation succeeds, and prevents the background monitor from restoring an old `running` status. Job listings are scoped to the current user unless an administrator explicitly requests `/jobs all`.
 
 ## Project layout
 

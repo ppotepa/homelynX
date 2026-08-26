@@ -9,4 +9,5 @@ public interface IJobTracker
     void Update(string jobId, Func<Job, Job> updater);
     Job? Get(string jobId);
     IReadOnlyCollection<Job> GetAll();
+    int PruneExpired(DateTimeOffset now);
 }

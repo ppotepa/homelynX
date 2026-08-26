@@ -58,6 +58,8 @@ public static class SlashCommandRouting
                 return new Dictionary<string, object?> { ["scope"] = "cache" };
             if (normalized.Equals("/clear_history", StringComparison.OrdinalIgnoreCase))
                 return new Dictionary<string, object?>();
+            if (normalized.Equals("/jobs", StringComparison.OrdinalIgnoreCase))
+                return new Dictionary<string, object?> { ["text"] = string.Empty };
             return null;
         }
 
@@ -77,6 +79,7 @@ public static class SlashCommandRouting
             "/download" => ParseKeyValuePairs(remainder),
             "/download_media" => ParseMediaParameters(remainder),
             "/pause" or "/resume" or "/cancel" => ParseControlParameters(remainder),
+            "/jobs" => new Dictionary<string, object?> { ["text"] = remainder.Trim() },
             "/cleanup" or "/cancel_all" or "/clear_history" => ParseMaintenanceParameters(remainder),
             "/orphans" => ParseMaintenanceParameters($"scope=orphaned {remainder}"),
             "/clear_all" => ParseMaintenanceParameters($"scope=all {remainder}"),
@@ -137,6 +140,12 @@ public static class SlashCommandRouting
         if (remainder.StartsWith("job:", StringComparison.OrdinalIgnoreCase))
         {
             return new Dictionary<string, object?> { ["jobId"] = remainder[4..] };
+        }
+
+        if (remainder.StartsWith("job-", StringComparison.OrdinalIgnoreCase)
+            || remainder.StartsWith("dl-", StringComparison.OrdinalIgnoreCase))
+        {
+            return new Dictionary<string, object?> { ["jobId"] = remainder.Trim() };
         }
 
         return new Dictionary<string, object?> { ["id"] = remainder, ["hash"] = remainder };

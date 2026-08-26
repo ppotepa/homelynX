@@ -27,11 +27,24 @@ public sealed class DownloadJobMonitor : IDisposable
         _loop = Task.Run(() => RunAsync(_cts.Token), _cts.Token);
     }
 
-    public void Stop()
+    public async Task StopAsync(CancellationToken cancellationToken = default)
     {
-        _cts?.Cancel();
+        var cts = _cts;
+        var loop = _loop;
+        cts?.Cancel();
+        if (loop is not null)
+        {
+            try
+            {
+                await loop.WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+            }
+        }
+
         _loop = null;
-        _cts?.Dispose();
+        cts?.Dispose();
         _cts = null;
     }
 
@@ -55,6 +68,11 @@ public sealed class DownloadJobMonitor : IDisposable
                     foreach (var job in _jobTracker.GetAll())
                     {
                         if (job.ExternalId != processJobId)
+                        {
+                            continue;
+                        }
+
+                        if (job.Status.IsTerminal())
                         {
                             continue;
                         }
@@ -130,5 +148,5 @@ public sealed class DownloadJobMonitor : IDisposable
         return result;
     }
 
-    public void Dispose() => Stop();
+    public void Dispose() => StopAsync().GetAwaiter().GetResult();
 }

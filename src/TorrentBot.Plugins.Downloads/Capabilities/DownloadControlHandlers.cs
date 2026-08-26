@@ -35,19 +35,23 @@ public sealed class DownloadPauseHandler : ICapabilityHandler
 
         if (!string.IsNullOrWhiteSpace(jobId))
         {
-            var processManager = context.Engine.GetService<IDownloadProcessManager>();
-            if (processManager is null)
+            if (!string.Equals(command, "cancel", StringComparison.OrdinalIgnoreCase))
             {
-                return new CapabilityResult(Success: false, Message: "Download process manager is not available.");
+                return new CapabilityResult(Success: false, Message: "Job IDs support only /cancel.");
             }
 
-            await processManager.HandleCommandAsync(jobId, command, parameters, context.Request, cancellationToken)
-                .ConfigureAwait(false);
+            var result = await context.Engine.CancelJobAsync(jobId, cancellationToken).ConfigureAwait(false);
 
             return new CapabilityResult(
-                Success: true,
-                Message: $"Download process {command} applied",
-                Data: new Dictionary<string, object?> { ["jobId"] = jobId, ["command"] = command });
+                Success: result.Success,
+                Message: result.Message,
+                Data: new Dictionary<string, object?>
+                {
+                    ["jobId"] = jobId,
+                    ["command"] = command,
+                    ["status"] = result.Job?.Status.ToString().ToLowerInvariant(),
+                    ["alreadyTerminal"] = result.AlreadyTerminal
+                });
         }
 
         if (!string.IsNullOrWhiteSpace(downloadId))

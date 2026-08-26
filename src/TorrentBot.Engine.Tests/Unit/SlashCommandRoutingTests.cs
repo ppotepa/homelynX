@@ -81,4 +81,23 @@ public sealed class SlashCommandRoutingTests
         Assert.NotNull(parameters);
         Assert.Equal("confirm", parameters!["confirm"]);
     }
+
+    [Theory]
+    [InlineData("job-123")]
+    [InlineData("dl-123")]
+    public void ParseParameters_cancel_recognizes_job_ids(string jobId)
+    {
+        var parameters = SlashCommandRouting.ParseParameters("/cancel", jobId);
+
+        Assert.NotNull(parameters);
+        Assert.Equal(jobId, parameters!["jobId"]);
+        Assert.DoesNotContain("id", parameters.Keys);
+    }
+
+    [Fact]
+    public void ParseParameters_jobs_supports_active_and_all_views()
+    {
+        Assert.Equal(string.Empty, SlashCommandRouting.ParseParameters("/jobs", null)!["text"]);
+        Assert.Equal("all", SlashCommandRouting.ParseParameters("/jobs", "all")!["text"]);
+    }
 }

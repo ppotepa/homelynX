@@ -11,7 +11,13 @@ public sealed class JobsListHandler : ICapabilityHandler
         IReadOnlyDictionary<string, object?> parameters,
         CancellationToken cancellationToken)
     {
+        var showAll = parameters.TryGetValue("text", out var rawText)
+            && string.Equals(rawText?.ToString()?.Trim(), "all", StringComparison.OrdinalIgnoreCase);
+        var isAdmin = context.User.Grants.Any(grant => string.Equals(grant, "ADMIN", StringComparison.OrdinalIgnoreCase));
         var jobs = context.Engine.ListJobs()
+            .Where(job => (isAdmin && showAll) || string.Equals(job.OwnerUserId, context.User.UserId, StringComparison.Ordinal))
+            .Where(job => showAll || !job.Status.IsTerminal())
+            .OrderByDescending(job => job.UpdatedAt)
             .Select(job => new Dictionary<string, object?>
             {
                 ["id"] = job.Id,
@@ -19,7 +25,10 @@ public sealed class JobsListHandler : ICapabilityHandler
                 ["status"] = job.Status.ToString(),
                 ["progress"] = job.Progress,
                 ["ownerUserId"] = job.OwnerUserId,
-                ["externalId"] = job.ExternalId
+                ["externalId"] = job.ExternalId,
+                ["createdAt"] = job.CreatedAt,
+                ["updatedAt"] = job.UpdatedAt,
+                ["supportsCancellation"] = job.SupportsCancellation
             })
             .ToList();
 
@@ -33,7 +42,7 @@ public sealed class JobsListHandler : ICapabilityHandler
 
 public sealed class JobsCancelHandler : ICapabilityHandler
 {
-    public Task<CapabilityResult> ExecuteAsync(
+    public async Task<CapabilityResult> ExecuteAsync(
         CapabilityContext context,
         IReadOnlyDictionary<string, object?> parameters,
         CancellationToken cancellationToken)
@@ -41,28 +50,27 @@ public sealed class JobsCancelHandler : ICapabilityHandler
         var jobId = GetString(parameters, "jobId") ?? GetString(parameters, "id");
         if (string.IsNullOrWhiteSpace(jobId))
         {
-            return Task.FromResult(new CapabilityResult(Success: false, Message: "Parameter 'jobId' is required."));
-        }
-
-        var job = context.Engine.GetJob(jobId);
-        if (job is null)
-        {
-            return Task.FromResult(new CapabilityResult(Success: false, Message: $"Job '{jobId}' was not found."));
+            return new CapabilityResult(Success: false, Message: "Parameter 'jobId' is required.");
         }
 
         if (context.IsDryRun)
         {
-            return Task.FromResult(new CapabilityResult(
+            return new CapabilityResult(
                 Success: true,
                 Message: $"Dry-run: would cancel job '{jobId}'",
-                IsDryRun: true));
+                IsDryRun: true);
         }
 
-        context.Engine.UpdateJob(jobId, current => current with { Status = JobStatus.Cancelled, Progress = current.Progress });
-        return Task.FromResult(new CapabilityResult(
-            Success: true,
-            Data: new Dictionary<string, object?> { ["jobId"] = jobId, ["status"] = "cancelled" },
-            Message: $"Cancelled job '{jobId}'."));
+        var result = await context.Engine.CancelJobAsync(jobId, cancellationToken).ConfigureAwait(false);
+        return new CapabilityResult(
+            Success: result.Success,
+            Data: new Dictionary<string, object?>
+            {
+                ["jobId"] = jobId,
+                ["status"] = result.Job?.Status.ToString().ToLowerInvariant(),
+                ["alreadyTerminal"] = result.AlreadyTerminal
+            },
+            Message: result.Message);
     }
 
     private static string? GetString(IReadOnlyDictionary<string, object?> parameters, string key) =>

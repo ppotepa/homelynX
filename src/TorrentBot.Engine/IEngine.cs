@@ -1,5 +1,6 @@
 using TorrentBot.Contracts.Bus;
 using TorrentBot.Contracts.Capabilities;
+using TorrentBot.Contracts.Context;
 using TorrentBot.Contracts.Invocation;
 using TorrentBot.Contracts.Jobs;
 using TorrentBot.Contracts.Plugins;
@@ -19,6 +20,7 @@ public interface IEngine
 
     Job? GetJob(string jobId);
     IReadOnlyList<Job> ListJobs();
+    Task<JobCancellationResult> CancelJobAsync(string jobId, UserContext actor, IRequestContext request, CancellationToken ct = default);
     IDisposable Subscribe<T>(Action<CorrelatedMessage<T>> handler) where T : class;
     IReadOnlyList<QuerySourceMeta> GetQuerySourceManifests();
     Task<QueryResult> QueryAsync(string source, QuerySpec spec, CancellationToken ct = default);
