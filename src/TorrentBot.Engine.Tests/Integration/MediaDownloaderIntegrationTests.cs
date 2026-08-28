@@ -142,7 +142,7 @@ public sealed class MediaDownloaderIntegrationTests
                 #!/bin/sh
                 set -eu
                 if printf '%s\n' "$@" | grep -q -- '--dump-single-json'; then
-                  printf '%s\n' '{"id":"fixture","title":"clip fixture","duration":5,"is_live":false}'
+                  printf '%s\n' '{"id":"fixture","title":"clip fixture","duration":30,"is_live":false}'
                   exit 0
                 fi
                 output=""
@@ -168,7 +168,6 @@ public sealed class MediaDownloaderIntegrationTests
                 maxConcurrency: 1,
                 maxPerUser: 1,
                 timeoutSeconds: 30,
-                maxClipSeconds: 10,
                 enabled: true);
 
             var ticket = await downloader.StartAsync(new DownloadStartRequest(
@@ -177,7 +176,7 @@ public sealed class MediaDownloaderIntegrationTests
                 MediaFormat: "mp4",
                 MediaQuality: "360",
                 MediaClipStart: "00:01",
-                MediaClipEnd: "00:02",
+                MediaClipEnd: "00:20",
                 OwnerUserId: "integration-test"));
 
             DownloadStatus? status = null;

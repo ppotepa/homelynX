@@ -47,7 +47,6 @@ services:
       MEDIA_DOWNLOAD_MAX_CONCURRENCY: "${MEDIA_DOWNLOAD_MAX_CONCURRENCY:-4}"
       MEDIA_DOWNLOAD_MAX_PER_USER: "${MEDIA_DOWNLOAD_MAX_PER_USER:-2}"
       MEDIA_DOWNLOAD_TIMEOUT_SECONDS: "${MEDIA_DOWNLOAD_TIMEOUT_SECONDS:-1200}"
-      MEDIA_DOWNLOAD_MAX_CLIP_SECONDS: "${MEDIA_DOWNLOAD_MAX_CLIP_SECONDS:-10}"
       MEDIA_DOWNLOAD_TEMP_DIR: "/downloads/incomplete/media"
       YTDLP_COOKIES_DIR: "/app/cookies"
       YTDLP_COOKIES_FILE: "${YTDLP_COOKIES_FILE:-/app/cookies/facebook.txt}"
@@ -66,11 +65,6 @@ services:
       - qbittorrent
       - jackett
       - flaresolverr
-    # Avoid network-level YouTube Restricted Mode DNS aliases such as
-    # restrictmoderate.youtube.com, which prevent public media downloads.
-    dns:
-      - 1.1.1.1
-      - 8.8.8.8
     networks:
       - homelynx
 

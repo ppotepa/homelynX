@@ -25,7 +25,6 @@ public sealed class MediaDownloader : IDownloader, IDisposable
     private readonly int _maxConcurrency;
     private readonly int _maxPerUser;
     private readonly int _timeoutSeconds;
-    private readonly int _maxClipSeconds;
     private readonly bool _enabled;
 
     public MediaDownloader(
@@ -37,7 +36,6 @@ public sealed class MediaDownloader : IDownloader, IDisposable
         int? maxConcurrency = null,
         int? maxPerUser = null,
         int? timeoutSeconds = null,
-        int? maxClipSeconds = null,
         bool? enabled = null)
     {
         _ytDlpPath = ytDlpPath ?? Environment.GetEnvironmentVariable("YTDLP_PATH") ?? "yt-dlp";
@@ -63,7 +61,6 @@ public sealed class MediaDownloader : IDownloader, IDisposable
         _maxConcurrency = ReadPositiveSetting(maxConcurrency, "MEDIA_DOWNLOAD_MAX_CONCURRENCY", 4);
         _maxPerUser = ReadPositiveSetting(maxPerUser, "MEDIA_DOWNLOAD_MAX_PER_USER", 2);
         _timeoutSeconds = ReadPositiveSetting(timeoutSeconds, "MEDIA_DOWNLOAD_TIMEOUT_SECONDS", 1_200);
-        _maxClipSeconds = ReadPositiveSetting(maxClipSeconds, "MEDIA_DOWNLOAD_MAX_CLIP_SECONDS", 10);
         _enabled = ReadBooleanSetting(enabled, "MEDIA_DOWNLOAD_ENABLED", true);
         _downloadGate = new SemaphoreSlim(_maxConcurrency, _maxConcurrency);
     }
@@ -644,11 +641,6 @@ public sealed class MediaDownloader : IDownloader, IDisposable
         if (durationSeconds is null || end > TimeSpan.FromSeconds(durationSeconds.Value))
         {
             throw new ArgumentException("Koniec fragmentu wykracza poza długość materiału.");
-        }
-
-        if (end - start > TimeSpan.FromSeconds(_maxClipSeconds))
-        {
-            throw new ArgumentException($"Fragment może mieć maksymalnie {_maxClipSeconds} sekund.");
         }
 
         return new MediaClip(FormatTimestamp(start), FormatTimestamp(end));
