@@ -17,11 +17,12 @@ public sealed class HelpPresenter : IArtifactPresenter
         var capabilities = ExtractCapabilities(data["capabilities"]);
         var profile = Value(data, "profile", "USER");
         var available = Value(data, "availableCount", capabilities.Count.ToString());
-        var unavailable = Value(data, "unavailableCount", "0");
+        var allowlisted = data.TryGetValue("isAllowlisted", out var listed)
+            && listed is bool isListed && isListed;
         var lines = new List<string>
         {
-            $"Profil ACL: {profile}",
-            $"Dostep: {available} komend; niedostepne: {unavailable}",
+            allowlisted ? $"Profil ACL: {profile} (allowlista)" : "Dostep: publiczny (poza allowlista)",
+            $"Dostepne komendy: {available}",
             string.Empty,
             $"Dostepne komendy ({capabilities.Count}):",
             string.Empty
@@ -46,8 +47,15 @@ public sealed class HelpPresenter : IArtifactPresenter
             lines.RemoveAt(lines.Count - 1);
         }
 
-        lines.Add("Dostep do pluginow: /plugins");
-        lines.Add("Wiecej szczegolow: /capabilities");
+        if (allowlisted)
+        {
+            lines.Add("Dostep do pluginow: /plugins");
+            lines.Add("Wiecej szczegolow: /capabilities");
+        }
+        else
+        {
+            lines.Add("Aby uzyskac pelny dostep, skontaktuj sie z administratorem.");
+        }
 
         return new RenderedOutput(string.Join('\n', lines));
     }

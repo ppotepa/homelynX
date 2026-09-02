@@ -1,6 +1,5 @@
 using TorrentBot.Contracts.Capabilities;
 using TorrentBot.Contracts.Context;
-using TorrentBot.Contracts.Jobs;
 
 namespace TorrentBot.Plugins.System.Capabilities;
 
@@ -11,24 +10,27 @@ public sealed class StatusCapabilityHandler : ICapabilityHandler
         IReadOnlyDictionary<string, object?> parameters,
         CancellationToken cancellationToken)
     {
-        var jobs = context.Engine.ListJobs();
-        var manifests = context.Engine.GetQuerySourceManifests();
+        var allCapabilities = context.Engine.GetAvailableCapabilities();
+        var availableCapabilities = allCapabilities.Count(capability => context.Engine.CanExecute(capability.Name));
+        var access = context.User.IsAllowlisted ? "allowlisted" : "public";
+        var accessMessage = context.User.IsAllowlisted
+            ? "Full access granted by allowlist."
+            : "Public access: only basic commands are available.";
 
         var data = new Dictionary<string, object?>
         {
-            ["engine"] = "running",
-            ["activeJobs"] = jobs.Count(j => j.Status is JobStatus.Running or JobStatus.Queued),
-            ["totalJobs"] = jobs.Count,
-            ["querySources"] = manifests.Select(m => m.Name).ToArray(),
             ["userId"] = context.User.UserId,
             ["profile"] = context.User.EffectiveProfile,
-            ["dryRun"] = context.IsDryRun
+            ["isAllowlisted"] = context.User.IsAllowlisted,
+            ["access"] = access,
+            ["availableCommands"] = availableCapabilities,
+            ["totalCommands"] = allCapabilities.Count
         };
 
         return Task.FromResult(new CapabilityResult(
             Success: true,
             Data: data,
-            Message: $"Engine running with {jobs.Count} tracked job(s)",
+            Message: $"User {context.User.UserId}: {accessMessage} Available commands: {availableCapabilities}.",
             IsDryRun: context.IsDryRun));
     }
 }

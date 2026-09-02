@@ -25,8 +25,10 @@ public sealed class AclServiceTests
             var unknown = acl.ResolveUser("not-listed");
 
             Assert.Contains("ADMIN", custom.EffectiveProfile, StringComparison.OrdinalIgnoreCase);
-            Assert.Contains("USER", guest.EffectiveProfile, StringComparison.OrdinalIgnoreCase);
-            Assert.Equal("DENY", unknown.EffectiveProfile);
+            Assert.Equal("USER", guest.EffectiveProfile);
+            Assert.True(guest.IsAllowlisted);
+            Assert.Equal("PUBLIC", unknown.EffectiveProfile);
+            Assert.False(unknown.IsAllowlisted);
         }
         finally
         {

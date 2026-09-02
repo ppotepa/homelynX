@@ -15,12 +15,13 @@ internal static class SystemContracts
 
     public static readonly CapabilityContract Status = new(
         Name: "system.status",
-        ExactSemantics: "Returns engine runtime status and loaded plugins.",
+        ExactSemantics: "Returns the current user's ACL and access status.",
         Parameters: [],
         Risk: RiskLevel.Safe,
         ResponseSpec: new ResponseConstructionSpec("text"),
         IsReadOnly: true,
-        Scope: "all");
+        Scope: "all",
+        Permission: "PUBLIC");
 
     public static readonly CapabilityContract Capabilities = new(
         Name: "system.capabilities",
@@ -29,8 +30,7 @@ internal static class SystemContracts
         Risk: RiskLevel.Safe,
         ResponseSpec: new ResponseConstructionSpec("list"),
         IsReadOnly: true,
-        Scope: "all",
-        Permission: "PUBLIC");
+        Scope: "all");
 
     public static readonly CapabilityContract Help = new(
         Name: "system.help",

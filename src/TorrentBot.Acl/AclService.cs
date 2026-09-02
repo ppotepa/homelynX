@@ -12,7 +12,7 @@ public sealed class AclService
     public AclService(
         IReadOnlyDictionary<string, string>? users = null,
         IReadOnlyDictionary<string, string>? presets = null,
-        string fallbackPermission = "USER")
+        string fallbackPermission = "PUBLIC")
     {
         _users = users ?? DefaultUsers();
         _presets = presets ?? AclPresets.BuiltIn;
@@ -21,10 +21,13 @@ public sealed class AclService
 
     public static AclService FromEnvironment()
     {
-        var users = new Dictionary<string, string>(DefaultUsers(), StringComparer.Ordinal);
         var presets = new Dictionary<string, string>(AclPresets.BuiltIn, StringComparer.OrdinalIgnoreCase);
         var aclFile = Environment.GetEnvironmentVariable("TORRENTBOT_ACL_FILE")
             ?? Environment.GetEnvironmentVariable("TELEGRAM_ALLOWED_USERS_FILE");
+        var strictAllowList = !string.IsNullOrWhiteSpace(aclFile);
+        var users = strictAllowList
+            ? new Dictionary<string, string>(StringComparer.Ordinal)
+            : new Dictionary<string, string>(DefaultUsers(), StringComparer.Ordinal);
         var presetsFile = Environment.GetEnvironmentVariable("ACL_PRESETS_FILE");
         if (!string.IsNullOrWhiteSpace(presetsFile) && File.Exists(presetsFile))
         {
@@ -34,7 +37,6 @@ public sealed class AclService
             }
         }
 
-        var strictAllowList = !string.IsNullOrWhiteSpace(aclFile);
         if (strictAllowList && File.Exists(aclFile))
         {
             foreach (var (subject, expression) in AclParser.ParseFile(File.ReadAllLines(aclFile)))
@@ -43,7 +45,9 @@ public sealed class AclService
             }
         }
 
-        return new AclService(users, presets, strictAllowList ? "DENY" : "USER");
+        // When an allowlist file is configured, unknown Telegram IDs are public-only.
+        // Without a file, keep the local/CLI development fallback compatible with USER.
+        return new AclService(users, presets, strictAllowList ? "PUBLIC" : "USER");
     }
 
     private static Dictionary<string, string> DefaultUsers() => new(StringComparer.Ordinal)
@@ -55,9 +59,10 @@ public sealed class AclService
 
     public UserContext ResolveUser(string userId)
     {
-        var grants = _users.TryGetValue(userId, out var grant) ? grant : _fallbackPermission;
+        var isAllowlisted = _users.TryGetValue(userId, out var grant);
+        var grants = grant ?? _fallbackPermission;
         var expanded = AclPresets.Expand(grants, _presets);
-        return new UserContext(userId, expanded.Split('|'), expanded);
+        return new UserContext(userId, expanded.Split('|'), expanded, isAllowlisted);
     }
 
     public bool Allows(UserContext user, CapabilityMetadata capability) =>

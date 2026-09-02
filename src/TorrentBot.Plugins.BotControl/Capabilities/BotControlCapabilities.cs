@@ -8,7 +8,7 @@ internal static class BotControlCapabilities
         "bot.diag",
         "/diag",
         "Show diagnostic status for the media bot.",
-        "PUBLIC",
+        "USER",
         RiskLevel.Safe,
         IsReadOnly: true);
 
@@ -16,7 +16,7 @@ internal static class BotControlCapabilities
         "bot.plugins",
         "/plugins",
         "List registered plugins, versions, and command counts.",
-        "PUBLIC",
+        "USER",
         RiskLevel.Safe,
         IsReadOnly: true);
 

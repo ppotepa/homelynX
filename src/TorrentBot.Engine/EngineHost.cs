@@ -376,7 +376,9 @@ public sealed class EngineHost : IEngine
         if (_options.AclService is not null && !_options.AclService.Allows(invocation.User, registered.Metadata))
         {
             _options.AuditSink?.Write("acl_denied", invocation.RequestContext, capabilityName, false);
-            return new ExecutionResult(Success: false, Error: $"Access denied for capability '{capabilityName}'.");
+            return new ExecutionResult(
+                Success: false,
+                Error: $"Access denied for capability '{capabilityName}'. Use /help to see available commands or /status to inspect your access.");
         }
 
         var confirmationError = CheckConfirmation(registered.Metadata, invocation, parameters);

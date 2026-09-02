@@ -64,11 +64,11 @@ public sealed class TelegramSdkAdapterIntegrationTests
         {
             var adapter = new TelegramProductionAdapter(engine, messenger);
             await adapter.HandleMappedUpdateAsync(
-                new TelegramUpdate(42, "1001", "/health", MessageId: 99),
+                new TelegramUpdate(42, "1001", "/status", MessageId: 99),
                 progressMessageId: 99);
 
             Assert.NotEmpty(messenger.Edited);
-            Assert.Contains("healthy", messenger.Edited.Last().Text, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("public", messenger.Edited.Last().Text, StringComparison.OrdinalIgnoreCase);
         }
         finally
         {
@@ -186,7 +186,7 @@ public sealed class TelegramSdkAdapterIntegrationTests
 
             messenger.Edited.Clear();
             await adapter.HandleMappedUpdateAsync(
-                new TelegramUpdate(42, "1001", "/health", MessageId: 2),
+                new TelegramUpdate(42, "1001", "/status", MessageId: 2),
                 progressMessageId: 2);
 
             Assert.Equal(expectedEdits, messenger.Edited.Count);
@@ -198,7 +198,7 @@ public sealed class TelegramSdkAdapterIntegrationTests
 
             if (expectedEdits > 0)
             {
-                Assert.Contains("healthy", messenger.Edited.Last().Text, StringComparison.OrdinalIgnoreCase);
+                Assert.Contains("public", messenger.Edited.Last().Text, StringComparison.OrdinalIgnoreCase);
             }
         }
         finally

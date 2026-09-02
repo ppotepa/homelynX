@@ -41,7 +41,8 @@ public sealed class SystemHelpHandler : ICapabilityHandler
                 ["profile"] = context.User.EffectiveProfile,
                 ["availableCount"] = availableCapabilities.Count,
                 ["unavailableCount"] = allCapabilities.Count - availableCapabilities.Count,
-                ["plugins"] = pluginAccess
+                ["plugins"] = pluginAccess,
+                ["isAllowlisted"] = context.User.IsAllowlisted
             },
             $"Listed {capabilities.Count} available command(s).", IsDryRun: context.IsDryRun));
     }

@@ -23,7 +23,7 @@ public sealed class SystemPluginIntegrationTests
     }
 
     [Fact]
-    public async Task System_status_reports_jobs_and_query_sources()
+    public async Task System_status_reports_current_user_access()
     {
         IEngine engine = new EngineHost();
         engine.RegisterPlugin(new SystemPlugin());
@@ -33,9 +33,10 @@ public sealed class SystemPluginIntegrationTests
 
         Assert.True(result.Success);
         var data = Assert.IsType<Dictionary<string, object?>>(result.CapabilityResult!.Data);
-        Assert.Equal(0, data["totalJobs"]);
-        var sources = Assert.IsAssignableFrom<string[]>(data["querySources"]);
-        Assert.NotNull(sources);
+        Assert.Equal("user-789", data["userId"]);
+        Assert.True((bool)data["isAllowlisted"]!);
+        Assert.Equal("allowlisted", data["access"]);
+        Assert.True((int)data["availableCommands"]! > 0);
 
         await engine.StopAsync();
     }
