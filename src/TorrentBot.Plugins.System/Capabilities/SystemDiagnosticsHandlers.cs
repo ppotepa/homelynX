@@ -8,7 +8,9 @@ public sealed class SystemHelpHandler : ICapabilityHandler
     public Task<CapabilityResult> ExecuteAsync(CapabilityContext context, IReadOnlyDictionary<string, object?> parameters, CancellationToken cancellationToken)
     {
         var filter = GetString(parameters, "filter") ?? GetString(parameters, "category") ?? GetString(parameters, "module") ?? GetString(parameters, "search");
-        var source = context.Engine.GetAvailableCapabilities().Where(c => context.Engine.CanExecute(c.Name));
+        var allCapabilities = context.Engine.GetAvailableCapabilities();
+        var availableCapabilities = allCapabilities.Where(c => context.Engine.CanExecute(c.Name)).ToList();
+        IEnumerable<CapabilityMetadata> source = availableCapabilities;
         if (!string.IsNullOrWhiteSpace(filter))
         {
             var f = filter.ToLowerInvariant();
@@ -20,8 +22,27 @@ public sealed class SystemHelpHandler : ICapabilityHandler
         {
             ["name"] = c.Name, ["command"] = c.Command, ["description"] = c.Description
         }).ToList();
+        var pluginAccess = context.Engine.GetRegisteredPlugins().Select(plugin =>
+        {
+            var available = plugin.CapabilityNames.Count(context.Engine.CanExecute);
+            return new Dictionary<string, object?>
+            {
+                ["name"] = plugin.Name,
+                ["available"] = available,
+                ["total"] = plugin.CapabilityCount
+            };
+        }).ToList();
         return Task.FromResult(new CapabilityResult(true,
-            new Dictionary<string, object?> { ["capabilities"] = capabilities, ["count"] = capabilities.Count, ["filter"] = filter },
+            new Dictionary<string, object?>
+            {
+                ["capabilities"] = capabilities,
+                ["count"] = capabilities.Count,
+                ["filter"] = filter,
+                ["profile"] = context.User.EffectiveProfile,
+                ["availableCount"] = availableCapabilities.Count,
+                ["unavailableCount"] = allCapabilities.Count - availableCapabilities.Count,
+                ["plugins"] = pluginAccess
+            },
             $"Listed {capabilities.Count} available command(s).", IsDryRun: context.IsDryRun));
     }
 

@@ -29,7 +29,8 @@ internal static class SystemContracts
         Risk: RiskLevel.Safe,
         ResponseSpec: new ResponseConstructionSpec("list"),
         IsReadOnly: true,
-        Scope: "all");
+        Scope: "all",
+        Permission: "PUBLIC");
 
     public static readonly CapabilityContract Help = new(
         Name: "system.help",
@@ -38,7 +39,8 @@ internal static class SystemContracts
         Risk: RiskLevel.Safe,
         ResponseSpec: new ResponseConstructionSpec("list"),
         IsReadOnly: true,
-        Scope: "all");
+        Scope: "all",
+        Permission: "PUBLIC");
 
     public static readonly CapabilityContract Ping = new(
         Name: "bot.ping",

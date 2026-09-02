@@ -14,7 +14,8 @@ public sealed record CapabilityContract(
     IReadOnlyList<ContinuationRule>? Continuations = null,
     string? Description = null,
     bool IsReadOnly = false,
-    string Scope = "media");
+    string Scope = "media",
+    string Permission = "USER");
 
 public sealed record ParameterSpec(
     string Name,

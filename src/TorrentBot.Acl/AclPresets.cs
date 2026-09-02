@@ -4,7 +4,7 @@ public static class AclPresets
 {
     public static readonly IReadOnlyDictionary<string, string> BuiltIn = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     {
-        ["USER"] = "USER|ALL",
+        ["USER"] = "USER",
         ["ADMIN"] = "ADMIN"
     };
 

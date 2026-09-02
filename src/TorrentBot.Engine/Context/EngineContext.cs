@@ -6,6 +6,7 @@ using TorrentBot.Contracts.Context;
 using TorrentBot.Contracts.Jobs;
 using TorrentBot.Contracts.Query;
 using TorrentBot.Contracts.Repositories;
+using TorrentBot.Contracts.Plugins;
 using TorrentBot.Engine.Bus;
 using TorrentBot.Engine.Capabilities;
 using TorrentBot.Engine.Jobs;
@@ -111,6 +112,11 @@ public sealed class EngineContext : IEngineContext
 
     public IReadOnlyList<CapabilityMetadata> GetAvailableCapabilities() =>
         _capabilities.GetAllMetadata();
+
+    public IReadOnlyList<PluginDescriptor> GetRegisteredPlugins() =>
+        _serviceResolver(typeof(IEngine)) is IEngine engine
+            ? engine.GetRegisteredPlugins()
+            : [];
 
     public CapabilityMetadata? GetCapability(string name) =>
         _capabilities.GetMetadata(name);

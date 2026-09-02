@@ -8,15 +8,15 @@ internal static class BotControlCapabilities
         "bot.diag",
         "/diag",
         "Show diagnostic status for the media bot.",
-        "ALL",
+        "PUBLIC",
         RiskLevel.Safe,
         IsReadOnly: true);
 
     public static readonly CapabilityMetadata PluginsMetadata = new(
         "bot.plugins",
         "/plugins",
-        "Show hot plugin status.",
-        "ALL",
+        "List registered plugins, versions, and command counts.",
+        "PUBLIC",
         RiskLevel.Safe,
         IsReadOnly: true);
 

@@ -4,6 +4,7 @@ using TorrentBot.Contracts.Jobs;
 using TorrentBot.Contracts.Query;
 using TorrentBot.Contracts.Repositories;
 using TorrentBot.Contracts.Pipeline;
+using TorrentBot.Contracts.Plugins;
 
 namespace TorrentBot.Contracts.Context;
 
@@ -32,6 +33,7 @@ public interface IEngineContext
     IReadOnlyList<QuerySourceMeta> GetQuerySourceManifests();
 
     IReadOnlyList<CapabilityMetadata> GetAvailableCapabilities();
+    IReadOnlyList<PluginDescriptor> GetRegisteredPlugins();
     CapabilityMetadata? GetCapability(string name);
 
     T? GetService<T>() where T : class;

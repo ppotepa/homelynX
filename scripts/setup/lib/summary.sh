@@ -18,8 +18,8 @@ SUMMARY_EOF
 
 Access control:
   allowed-users.cfg was created.
-  The first Telegram user who sends a command to the bot will be added automatically.
-  Add more Telegram users to allowed-users.cfg, for example:
+  Only users explicitly listed there can use the bot.
+  Add Telegram users to allowed-users.cfg, for example:
     8153696940 ALL
     @telegramUsername SAY
 

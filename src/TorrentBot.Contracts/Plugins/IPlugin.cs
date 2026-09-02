@@ -10,6 +10,14 @@ public interface IPlugin
     void Register(IPluginRegistrationContext context);
 }
 
+public sealed record PluginDescriptor(
+    string Name,
+    string Version,
+    IReadOnlyList<string> CapabilityNames)
+{
+    public int CapabilityCount => CapabilityNames.Count;
+}
+
 public interface IPluginRegistrationContext
 {
     void RegisterCapability(CapabilityMetadata metadata, ICapabilityHandler handler);

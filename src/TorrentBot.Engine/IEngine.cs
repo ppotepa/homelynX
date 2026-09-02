@@ -25,5 +25,6 @@ public interface IEngine
     IReadOnlyList<QuerySourceMeta> GetQuerySourceManifests();
     Task<QueryResult> QueryAsync(string source, QuerySpec spec, CancellationToken ct = default);
     IReadOnlyList<CapabilityContract> GetCapabilityContracts(string? scope = null);
+    IReadOnlyList<PluginDescriptor> GetRegisteredPlugins();
     ConversationContextStore? ConversationContextStore { get; }
 }

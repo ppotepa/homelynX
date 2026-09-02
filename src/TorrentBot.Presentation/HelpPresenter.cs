@@ -15,8 +15,14 @@ public sealed class HelpPresenter : IArtifactPresenter
         var text = (TextArtifact)artifact;
         var data = (Dictionary<string, object?>)text.Data!;
         var capabilities = ExtractCapabilities(data["capabilities"]);
+        var profile = Value(data, "profile", "USER");
+        var available = Value(data, "availableCount", capabilities.Count.ToString());
+        var unavailable = Value(data, "unavailableCount", "0");
         var lines = new List<string>
         {
+            $"Profil ACL: {profile}",
+            $"Dostep: {available} komend; niedostepne: {unavailable}",
+            string.Empty,
             $"Dostepne komendy ({capabilities.Count}):",
             string.Empty
         };
@@ -40,7 +46,8 @@ public sealed class HelpPresenter : IArtifactPresenter
             lines.RemoveAt(lines.Count - 1);
         }
 
-        lines.Add("Wiecej: /capabilities");
+        lines.Add("Dostep do pluginow: /plugins");
+        lines.Add("Wiecej szczegolow: /capabilities");
 
         return new RenderedOutput(string.Join('\n', lines));
     }
@@ -72,6 +79,9 @@ public sealed class HelpPresenter : IArtifactPresenter
 
     private static string Trim(string value, int max) =>
         value.Length <= max ? value : value[..(max - 3)] + "...";
+
+    private static string Value(Dictionary<string, object?> data, string key, string fallback) =>
+        data.TryGetValue(key, out var value) && value is not null ? value.ToString() ?? fallback : fallback;
 
     private sealed record CapabilityLine(string Name, string? Command, string Description, string Module);
 }

@@ -53,13 +53,18 @@ public static class AclMatcher
     public static bool Allows(string? userPermission, CapabilityMetadata capability)
     {
         var permission = (capability.Permission ?? "ALL").ToUpperInvariant();
+        var tokens = (userPermission ?? string.Empty)
+            .Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (tokens.Any(token => string.Equals(token, "DENY", StringComparison.OrdinalIgnoreCase)))
+        {
+            return false;
+        }
+
         if (permission == "PUBLIC")
         {
             return true;
         }
 
-        var tokens = (userPermission ?? string.Empty)
-            .Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (tokens.Length == 0)
         {
             return false;

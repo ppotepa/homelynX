@@ -7,19 +7,35 @@ public sealed class AclService
 {
     private readonly IReadOnlyDictionary<string, string> _users;
     private readonly IReadOnlyDictionary<string, string> _presets;
+    private readonly string _fallbackPermission;
 
-    public AclService(IReadOnlyDictionary<string, string>? users = null, IReadOnlyDictionary<string, string>? presets = null)
+    public AclService(
+        IReadOnlyDictionary<string, string>? users = null,
+        IReadOnlyDictionary<string, string>? presets = null,
+        string fallbackPermission = "USER")
     {
         _users = users ?? DefaultUsers();
         _presets = presets ?? AclPresets.BuiltIn;
+        _fallbackPermission = fallbackPermission;
     }
 
     public static AclService FromEnvironment()
     {
         var users = new Dictionary<string, string>(DefaultUsers(), StringComparer.Ordinal);
+        var presets = new Dictionary<string, string>(AclPresets.BuiltIn, StringComparer.OrdinalIgnoreCase);
         var aclFile = Environment.GetEnvironmentVariable("TORRENTBOT_ACL_FILE")
             ?? Environment.GetEnvironmentVariable("TELEGRAM_ALLOWED_USERS_FILE");
-        if (!string.IsNullOrWhiteSpace(aclFile) && File.Exists(aclFile))
+        var presetsFile = Environment.GetEnvironmentVariable("ACL_PRESETS_FILE");
+        if (!string.IsNullOrWhiteSpace(presetsFile) && File.Exists(presetsFile))
+        {
+            foreach (var (name, expression) in AclParser.ParseFile(File.ReadAllLines(presetsFile)))
+            {
+                presets[name] = expression;
+            }
+        }
+
+        var strictAllowList = !string.IsNullOrWhiteSpace(aclFile);
+        if (strictAllowList && File.Exists(aclFile))
         {
             foreach (var (subject, expression) in AclParser.ParseFile(File.ReadAllLines(aclFile)))
             {
@@ -27,7 +43,7 @@ public sealed class AclService
             }
         }
 
-        return new AclService(users);
+        return new AclService(users, presets, strictAllowList ? "DENY" : "USER");
     }
 
     private static Dictionary<string, string> DefaultUsers() => new(StringComparer.Ordinal)
@@ -39,7 +55,7 @@ public sealed class AclService
 
     public UserContext ResolveUser(string userId)
     {
-        var grants = _users.TryGetValue(userId, out var grant) ? grant : "USER";
+        var grants = _users.TryGetValue(userId, out var grant) ? grant : _fallbackPermission;
         var expanded = AclPresets.Expand(grants, _presets);
         return new UserContext(userId, expanded.Split('|'), expanded);
     }

@@ -72,8 +72,7 @@ ensure_local_files() {
 #
 # A bare numeric ID is treated as "ID ALL" for backward compatibility.
 #
-# The first Telegram user who sends a command to the bot is added automatically
-# when this file has no allowed users.
+# Users not listed in this file are denied access.
 CFG_EOF
     log "Created allowed-users.cfg."
   fi

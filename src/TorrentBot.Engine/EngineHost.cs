@@ -28,6 +28,7 @@ public sealed class EngineHost : IEngine
 {
     private readonly EngineOptions _options;
     private readonly List<IPlugin> _pendingPlugins = [];
+    private readonly List<PluginDescriptor> _registeredPlugins = [];
     private readonly CapabilityRegistry _capabilities = new();
     private readonly RepositoryAggregator _repositories = new();
     private readonly Dictionary<Type, object> _services = new();
@@ -71,6 +72,16 @@ public sealed class EngineHost : IEngine
             .Where(c => string.Equals(c.Scope, scope, StringComparison.OrdinalIgnoreCase)
                 || string.Equals(c.Scope, "all", StringComparison.OrdinalIgnoreCase))
             .ToList();
+    }
+
+    public IReadOnlyList<PluginDescriptor> GetRegisteredPlugins()
+    {
+        lock (_lifecycleGate)
+        {
+            return _registeredPlugins
+                .OrderBy(plugin => plugin.Name, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
     }
 
     public void SetConversationContextStore(ConversationContextStore store)
@@ -118,9 +129,22 @@ public sealed class EngineHost : IEngine
             _options.ConversationContextStore ??= new ConversationContextStore();
             _registrationContext.RegisterService(_options.ConversationContextStore);
 
+            _registeredPlugins.Clear();
             foreach (var plugin in _pendingPlugins)
             {
+                var capabilitiesBefore = _capabilities.GetAllMetadata()
+                    .Select(capability => capability.Name)
+                    .ToHashSet(StringComparer.Ordinal);
                 PluginLoader.RegisterPlugin(plugin, _registrationContext);
+                var pluginCapabilities = _capabilities.GetAllMetadata()
+                    .Select(capability => capability.Name)
+                    .Where(name => !capabilitiesBefore.Contains(name))
+                    .OrderBy(name => name, StringComparer.Ordinal)
+                    .ToList();
+                _registeredPlugins.Add(new PluginDescriptor(
+                    plugin.Name,
+                    plugin.Version,
+                    pluginCapabilities));
             }
 
             foreach (var (serviceType, service) in _registrationContext.GetRegisteredServices())

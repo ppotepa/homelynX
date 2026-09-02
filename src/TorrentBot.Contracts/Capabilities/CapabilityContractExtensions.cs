@@ -7,7 +7,7 @@ public static class CapabilityContractExtensions
             Name: contract.Name,
             Command: command,
             Description: contract.Description ?? contract.ExactSemantics,
-            Permission: contract.Risk is RiskLevel.Admin ? "ADMIN" : "USER",
+            Permission: contract.Risk is RiskLevel.Admin ? "ADMIN" : contract.Permission,
             Risk: contract.Risk,
             IsReadOnly: contract.IsReadOnly,
             Scope: contract.Scope);
