@@ -189,9 +189,13 @@ public static class SlashCommandRouting
             var key = separator > 0 ? raw[..separator].Trim().ToLowerInvariant() : string.Empty;
             var value = (separator > 0 ? raw[(separator + 1)..] : raw).Trim().ToLowerInvariant();
             if ((key is "format" or "type")
-                && (value is "mp3" or "mp4" or "subtitles" or "subs"))
+                && (value is "mp3" or "mp4" or "srt" or "subtitles" or "subs"))
             {
-                result["format"] = value is "subs" ? "subtitles" : value;
+                result["format"] = value is "srt" or "subs" ? "subtitles" : value;
+                if (value == "srt")
+                {
+                    result["subtitles"] = "all,auto";
+                }
             }
             else if (value is "mp3" or "mp4")
             {
@@ -218,7 +222,8 @@ public static class SlashCommandRouting
             result["clipEnd"] = clipEnd;
         }
 
-        var subtitlesAt = Array.FindIndex(tokens, token => token.Equals("subtitles", StringComparison.OrdinalIgnoreCase)
+        var subtitlesAt = Array.FindIndex(tokens, token => token.Equals("srt", StringComparison.OrdinalIgnoreCase)
+            || token.Equals("subtitles", StringComparison.OrdinalIgnoreCase)
             || token.Equals("subs", StringComparison.OrdinalIgnoreCase));
         if (subtitlesAt >= 0)
         {
@@ -226,7 +231,18 @@ public static class SlashCommandRouting
                 .Where(token => System.Text.RegularExpressions.Regex.IsMatch(token, "^(?:[a-z]{2,3}(?:-[a-z]+)?|all|auto)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
                 .Select(token => token.ToLowerInvariant())
                 .ToArray();
-            result["subtitles"] = string.Join(',', languages.DefaultIfEmpty("all"));
+            var subtitleCommand = tokens[subtitlesAt];
+            var includeAutoByDefault = subtitleCommand.Equals("srt", StringComparison.OrdinalIgnoreCase);
+            var selectedLanguages = languages.Where(language => language != "auto").ToArray();
+            if (selectedLanguages.Length == 0)
+            {
+                selectedLanguages = ["all"];
+            }
+
+            var includeAuto = includeAutoByDefault || languages.Contains("auto", StringComparer.Ordinal);
+            result["subtitles"] = string.Join(',', includeAuto
+                ? selectedLanguages.Append("auto")
+                : selectedLanguages);
             if (!result.ContainsKey("format"))
             {
                 result["format"] = "subtitles";

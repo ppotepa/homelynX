@@ -588,7 +588,7 @@ public sealed class MediaDownloader : IDownloader, IDisposable
     {
         "mp3" => "mp3",
         "mp4" or null or "" => "mp4",
-        "subtitles" or "subs" => "subtitles",
+        "srt" or "subtitles" or "subs" => "subtitles",
         _ => throw new ArgumentException("Format musi być mp3, mp4 albo subtitles.", nameof(value))
     };
 

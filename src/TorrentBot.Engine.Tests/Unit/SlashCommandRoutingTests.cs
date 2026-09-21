@@ -73,6 +73,22 @@ public sealed class SlashCommandRoutingTests
         Assert.Equal("en,pl,auto", parameters["subtitles"]);
     }
 
+    [Theory]
+    [InlineData("https://youtu.be/example srt", "subtitles", "all,auto")]
+    [InlineData("https://youtu.be/example srt pl", "subtitles", "pl,auto")]
+    [InlineData("https://youtu.be/example format=srt", "subtitles", "all,auto")]
+    public void ParseParameters_download_media_accepts_srt_alias(
+        string command,
+        string expectedFormat,
+        string expectedLanguages)
+    {
+        var parameters = SlashCommandRouting.ParseParameters("/download_media", command);
+
+        Assert.NotNull(parameters);
+        Assert.Equal(expectedFormat, parameters!["format"]);
+        Assert.Equal(expectedLanguages, parameters["subtitles"]);
+    }
+
     [Fact]
     public void ParseParameters_clear_history_forwards_confirmation()
     {
