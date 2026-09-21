@@ -428,11 +428,25 @@ public sealed class TelegramProductionAdapter
         }
 
         url = urlToken!;
-        format = tokens.FirstOrDefault(token => token.Equals("mp3", StringComparison.OrdinalIgnoreCase)
-            || token.Equals("mp4", StringComparison.OrdinalIgnoreCase)
-            || token.Equals("subtitles", StringComparison.OrdinalIgnoreCase)
-            || token.Equals("subs", StringComparison.OrdinalIgnoreCase))?.ToLowerInvariant();
-        if (format is "subtitles" or "subs")
+        foreach (var token in tokens)
+        {
+            var separator = token.IndexOf('=');
+            var key = separator > 0 ? token[..separator] : string.Empty;
+            if (separator > 0 && !key.Equals("format", StringComparison.OrdinalIgnoreCase)
+                && !key.Equals("type", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var candidate = (separator > 0 ? token[(separator + 1)..] : token).ToLowerInvariant();
+            if (candidate is "mp3" or "mp4" or "srt" or "subtitles" or "subs")
+            {
+                format = candidate;
+                break;
+            }
+        }
+
+        if (format is "srt" or "subtitles" or "subs")
         {
             return true;
         }
