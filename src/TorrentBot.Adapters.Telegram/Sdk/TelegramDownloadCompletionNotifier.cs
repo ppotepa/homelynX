@@ -53,16 +53,12 @@ public sealed class TelegramDownloadCompletionNotifier : IDownloadCompletionNoti
                     || path.EndsWith(".png", StringComparison.OrdinalIgnoreCase)
                     || path.EndsWith(".webp", StringComparison.OrdinalIgnoreCase))
                 {
-                    try
-                    {
-                        await _messenger.SendPhotoAsync(chatId, await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false), fileName, ct).ConfigureAwait(false);
-                    }
-                    catch (Exception photoException) when (photoException is not OperationCanceledException)
-                    {
-                        Console.Error.WriteLine($"telegram-download-notification storyboard-photo-send-failed path={path} type={photoException.GetType().Name}: {photoException.Message}; retrying-as-document");
-                        await using var stream = File.OpenRead(path);
-                        await _messenger.SendDocumentAsync(chatId, stream, fileName, ct).ConfigureAwait(false);
-                    }
+                    // Telegram recompresses files sent through SendPhoto. A
+                    // storyboard is intentionally delivered as a document so
+                    // PNG/JPEG/WebP bytes and their original resolution remain
+                    // untouched.
+                    await using var stream = File.OpenRead(path);
+                    await _messenger.SendDocumentAsync(chatId, stream, fileName, ct).ConfigureAwait(false);
                 }
                 else
                 {

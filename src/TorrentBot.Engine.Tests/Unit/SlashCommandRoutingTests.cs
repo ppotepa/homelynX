@@ -111,6 +111,22 @@ public sealed class SlashCommandRoutingTests
         Assert.Equal(false, parameters["timestamps"]);
     }
 
+    [Fact]
+    public void ParseParameters_storyboard_ignores_telegram_timestamp_links_in_parentheses()
+    {
+        var parameters = SlashCommandRouting.ParseParameters(
+            "/download_media",
+            "https://www.youtube.com/watch?v=LdTaSJZtbYo storyboard 0:00 (https://youtube.com/watch?v=LdTaSJZtbYo&t=0) 0:36 (https://youtube.com/watch?v=LdTaSJZtbYo&t=36) every=1s quality=1080 width=480 cols=3 output=sheet");
+
+        Assert.NotNull(parameters);
+        Assert.Equal("https://www.youtube.com/watch?v=LdTaSJZtbYo", parameters!["url"]);
+        Assert.Equal("storyboard", parameters["format"]);
+        Assert.Equal("0:00", parameters["clipStart"]);
+        Assert.Equal("0:36", parameters["clipEnd"]);
+        Assert.Equal("1s", parameters["every"]);
+        Assert.Equal("sheet", parameters["output"]);
+    }
+
     [Theory]
     [InlineData("snapshots")]
     [InlineData("contact-sheet")]

@@ -741,7 +741,10 @@ public sealed class MediaDownloader : IDownloader, IDisposable
         {
             throw new ArgumentException("output musi być sheet, zip albo both.");
         }
-        var imageFormat = request.StoryboardImageFormat?.Trim().ToLowerInvariant() ?? "jpg";
+        // PNG plus Telegram document delivery preserves the generated pixels.
+        // Sending a JPEG through the photo endpoint may trigger another lossy
+        // recompression by Telegram.
+        var imageFormat = request.StoryboardImageFormat?.Trim().ToLowerInvariant() ?? "png";
         if (imageFormat == "jpeg") imageFormat = "jpg";
         if (imageFormat is not ("jpg" or "png" or "webp"))
         {

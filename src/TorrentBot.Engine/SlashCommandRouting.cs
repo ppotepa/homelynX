@@ -282,7 +282,6 @@ public static class SlashCommandRouting
             if (storyboardAt >= 0)
             {
                 var range = tokens[(storyboardAt + 1)..]
-                    .TakeWhile(token => !token.Contains('='))
                     .Where(IsTimestampToken)
                     .Take(2)
                     .ToArray();

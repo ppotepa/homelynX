@@ -67,7 +67,7 @@ public sealed class StoryboardGeneratorIntegrationTests
             Assert.NotNull(status);
             Assert.Equal("completed", status!.Status);
             Assert.Equal("storyboard", status.Category);
-            Assert.Single(Directory.EnumerateFiles(Path.Combine(root, "library", "storyboards", "Online"), "*.jpg"));
+            Assert.Single(Directory.EnumerateFiles(Path.Combine(root, "library", "storyboards", "Online"), "*.png"));
         }
         finally
         {
