@@ -51,6 +51,22 @@ docker compose logs -f homelynx-bot
 - read-only structured queries through DuckDB
 - ACL and confirmation checks for protected operations
 
+For a YouTube clip with English captions burned into the MP4, send:
+
+```text
+https://www.youtube.com/watch?v=JXXbMDSl4dA mp4 720 clip 0:26 0:47 srt en
+```
+
+`/download_media` accepts the same options. The bot also saves a clip-aligned `.en.srt` beside the MP4. Repeated lines in YouTube's rolling captions are shown once so they do not jump between rows. A standalone `srt en` request downloads captions without a video.
+
+Generate a timestamped contact sheet directly from a video URL with `storyboard`:
+
+```text
+https://www.youtube.com/watch?v=JXXbMDSl4dA storyboard 1:00 3:00 every=10s quality=720 width=480 cols=3 subs=pl output=both
+```
+
+Use `count=20` instead of `every=` for evenly distributed frames. `output=sheet` sends a contact sheet, `output=zip` sends individual frames, and `output=both` packages both. Image formats are `jpg`, `png`, and `webp`.
+
 Search state is intentionally retained between `/search` and `/select`; this is application session state, not conversational inference.
 
 ## Practical tools

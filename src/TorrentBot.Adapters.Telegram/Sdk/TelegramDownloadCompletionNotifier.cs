@@ -46,7 +46,31 @@ public sealed class TelegramDownloadCompletionNotifier : IDownloadCompletionNoti
             }
 
             var fileName = MakeTelegramFileName(path);
-            if (string.Equals(completedEvent.MediaFormat, "mp3", StringComparison.OrdinalIgnoreCase)
+            if (string.Equals(completedEvent.MediaFormat, "storyboard", StringComparison.OrdinalIgnoreCase))
+            {
+                if (path.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase)
+                    || path.EndsWith(".jpeg", StringComparison.OrdinalIgnoreCase)
+                    || path.EndsWith(".png", StringComparison.OrdinalIgnoreCase)
+                    || path.EndsWith(".webp", StringComparison.OrdinalIgnoreCase))
+                {
+                    try
+                    {
+                        await _messenger.SendPhotoAsync(chatId, await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false), fileName, ct).ConfigureAwait(false);
+                    }
+                    catch (Exception photoException) when (photoException is not OperationCanceledException)
+                    {
+                        Console.Error.WriteLine($"telegram-download-notification storyboard-photo-send-failed path={path} type={photoException.GetType().Name}: {photoException.Message}; retrying-as-document");
+                        await using var stream = File.OpenRead(path);
+                        await _messenger.SendDocumentAsync(chatId, stream, fileName, ct).ConfigureAwait(false);
+                    }
+                }
+                else
+                {
+                    await using var stream = File.OpenRead(path);
+                    await _messenger.SendDocumentAsync(chatId, stream, fileName, ct).ConfigureAwait(false);
+                }
+            }
+            else if (string.Equals(completedEvent.MediaFormat, "mp3", StringComparison.OrdinalIgnoreCase)
                 || path.EndsWith(".mp3", StringComparison.OrdinalIgnoreCase))
             {
                 await using var stream = File.OpenRead(path);

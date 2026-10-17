@@ -39,6 +39,14 @@ public sealed record DownloadStartRequest(
     string? MediaClipStart = null,
     string? MediaClipEnd = null,
     string? MediaSubtitles = null,
+    string? StoryboardEvery = null,
+    int? StoryboardCount = null,
+    int? StoryboardWidth = null,
+    int? StoryboardColumns = null,
+    string? StoryboardOutput = null,
+    string? StoryboardImageFormat = null,
+    int? StoryboardImageQuality = null,
+    bool? StoryboardTimestamps = null,
     string? OwnerUserId = null);
 
 public sealed record DownloadTicket(string DownloadId, string Provider, string Name);

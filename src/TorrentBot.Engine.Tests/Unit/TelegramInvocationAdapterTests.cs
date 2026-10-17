@@ -22,6 +22,21 @@ public sealed class TelegramInvocationAdapterTests
     }
 
     [Fact]
+    public void Bare_media_url_with_clip_and_srt_requests_video_and_english_captions()
+    {
+        var invocation = new TelegramInvocationAdapter().ToInvocation(
+            new TelegramUpdate(1, "user", "https://www.youtube.com/watch?v=JXXbMDSl4dA mp4 720 clip 0:26 0:47 srt en"),
+            new UserContext("user", [], "default"));
+
+        Assert.Equal("download.start_media", invocation.CapabilityName);
+        Assert.Equal("mp4", invocation.Parameters!["format"]);
+        Assert.Equal("720", invocation.Parameters["quality"]);
+        Assert.Equal("0:26", invocation.Parameters["clipStart"]);
+        Assert.Equal("0:47", invocation.Parameters["clipEnd"]);
+        Assert.Equal("en,auto", invocation.Parameters["subtitles"]);
+    }
+
+    [Fact]
     public void YouTube_short_with_options_is_a_media_download()
     {
         var adapter = new TelegramInvocationAdapter();

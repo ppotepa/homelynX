@@ -32,6 +32,14 @@ public sealed class DownloadStartHandler : ICapabilityHandler
             MediaClipStart: GetString(parameters, "clipStart") ?? GetString(parameters, "mediaClipStart"),
             MediaClipEnd: GetString(parameters, "clipEnd") ?? GetString(parameters, "mediaClipEnd"),
             MediaSubtitles: GetString(parameters, "subtitles") ?? GetString(parameters, "mediaSubtitles"),
+            StoryboardEvery: GetString(parameters, "every"),
+            StoryboardCount: GetInt(parameters, "count"),
+            StoryboardWidth: GetInt(parameters, "width"),
+            StoryboardColumns: GetInt(parameters, "columns") ?? GetInt(parameters, "cols"),
+            StoryboardOutput: GetString(parameters, "output"),
+            StoryboardImageFormat: GetString(parameters, "imageFormat"),
+            StoryboardImageQuality: GetInt(parameters, "imageQuality"),
+            StoryboardTimestamps: GetBool(parameters, "timestamps"),
             OwnerUserId: context.Request.UserId);
 
         if (context.IsDryRun)
@@ -94,6 +102,17 @@ public sealed class DownloadStartHandler : ICapabilityHandler
         parameters.TryGetValue(key, out var value) && int.TryParse(value?.ToString(), out var number)
             ? number
             : null;
+
+    private static bool? GetBool(IReadOnlyDictionary<string, object?> parameters, string key)
+    {
+        if (!parameters.TryGetValue(key, out var value)) return null;
+        return value?.ToString()?.Trim().ToLowerInvariant() switch
+        {
+            "on" or "true" or "yes" or "1" => true,
+            "off" or "false" or "no" or "0" => false,
+            _ => null
+        };
+    }
 
     private static string DetectProvider(string? url, string? magnet)
     {

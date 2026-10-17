@@ -82,6 +82,7 @@ public sealed class MediaDownloader : IDownloader, IDisposable
         var format = ParseFormat(request.MediaFormat);
         var quality = ParseQuality(format, request.MediaQuality);
         var subtitles = ParseSubtitles(request.MediaSubtitles);
+        var storyboard = format == "storyboard" ? ParseStoryboardOptions(request) : null;
         var cookieFile = ResolveCookiesFile(url);
         LogProbe(url, $"starting cookies={(cookieFile is null ? "none" : CookieStem(url))}");
         MediaProbe probe;
@@ -118,6 +119,7 @@ public sealed class MediaDownloader : IDownloader, IDisposable
             quality,
             clip,
             subtitles,
+            storyboard,
             request.OwnerUserId ?? "unknown",
             "probing",
             0,
@@ -294,6 +296,14 @@ public sealed class MediaDownloader : IDownloader, IDisposable
             }
 
             Update(entry.Id, e => e with { Status = "converting", Progress = 0.95 });
+            string? clipSubtitle = null;
+            if (entry.Clip is not null && entry.Subtitles is not null)
+            {
+                TryParseTimestamp(entry.Clip.Start, out var clipStart);
+                TryParseTimestamp(entry.Clip.End, out var clipEnd);
+                clipSubtitle = ClipSubtitles.Prepare(entry.TempDirectory, entry.Subtitles.Languages, clipStart, clipEnd);
+            }
+
             if (entry.Format.Equals("subtitles", StringComparison.OrdinalIgnoreCase))
             {
                 var subtitleDestination = MoveSubtitles(entry, probe, null);
@@ -317,9 +327,70 @@ public sealed class MediaDownloader : IDownloader, IDisposable
                 throw new InvalidOperationException("yt-dlp nie utworzył pliku wynikowego.");
             }
 
+            if (entry.Format.Equals("storyboard", StringComparison.OrdinalIgnoreCase))
+            {
+                var storyboardOptions = entry.Storyboard
+                    ?? throw new InvalidOperationException("Brak konfiguracji storyboardu.");
+                var start = TimeSpan.Zero;
+                var duration = TimeSpan.FromSeconds(probe.DurationSeconds!.Value);
+                if (entry.Clip is not null)
+                {
+                    TryParseTimestamp(entry.Clip.Start, out start);
+                    TryParseTimestamp(entry.Clip.End, out var end);
+                    duration = end - start;
+                }
+
+                var subtitlePath = clipSubtitle;
+                if (entry.Subtitles is not null && subtitlePath is null)
+                {
+                    subtitlePath = Directory.EnumerateFiles(entry.TempDirectory, "*.srt", SearchOption.TopDirectoryOnly)
+                        .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
+                        .FirstOrDefault();
+                    if (subtitlePath is null)
+                    {
+                        throw new InvalidOperationException("Nie znaleziono napisów w wybranym języku.");
+                    }
+                }
+
+                Update(entry.Id, e => e with { Status = "generating-storyboard", Progress = 0.96 });
+                var storyboardDestinationDirectory = Path.Combine(_outputRoot, "storyboards", "Online");
+                var clipSuffix = entry.Clip is null
+                    ? string.Empty
+                    : $" [{entry.Clip.Start.Replace(':', '-')}-{entry.Clip.End.Replace(':', '-')}]";
+                var baseName = $"{SanitizeFileName(probe.Title)} [{probe.Id}] [{entry.Quality}]{clipSuffix} storyboard";
+                var storyboardResult = await StoryboardGenerator.GenerateAsync(
+                    _ffmpegPath,
+                    source,
+                    Path.Combine(entry.TempDirectory, "storyboard-work"),
+                    storyboardDestinationDirectory,
+                    baseName,
+                    duration,
+                    start,
+                    storyboardOptions,
+                    subtitlePath,
+                    processToken).ConfigureAwait(false);
+                var storyboardSize = new FileInfo(storyboardResult.ArtifactPath).Length;
+                Update(entry.Id, e => e with
+                {
+                    Status = "completed",
+                    Progress = 1,
+                    SizeBytes = storyboardSize,
+                    DownloadedBytes = storyboardSize,
+                    OutputPath = storyboardResult.ArtifactPath,
+                    Process = null
+                });
+                Log(entry, $"completed format=storyboard frames={storyboardResult.FrameCount} pages={storyboardResult.PageCount} interval={storyboardResult.Interval} path={storyboardResult.ArtifactPath} size={storyboardSize}");
+                return;
+            }
+
             if (entry.Format.Equals("mp4", StringComparison.OrdinalIgnoreCase))
             {
                 await EnsureVideoHasAudioAsync(source, processToken).ConfigureAwait(false);
+                if (clipSubtitle is not null)
+                {
+                    await BurnClipSubtitlesAsync(entry, source, clipSubtitle, processToken).ConfigureAwait(false);
+                    await EnsureVideoHasAudioAsync(source, processToken).ConfigureAwait(false);
+                }
             }
 
             var destinationDirectory = entry.Format.Equals("mp3", StringComparison.OrdinalIgnoreCase)
@@ -449,6 +520,16 @@ public sealed class MediaDownloader : IDownloader, IDisposable
         else if (entry.Format.Equals("mp3", StringComparison.OrdinalIgnoreCase))
         {
             args.AddRange(["-x", "--audio-format", "mp3", "--audio-quality", $"{entry.Quality}K"]);
+        }
+        else if (entry.Format.Equals("storyboard", StringComparison.OrdinalIgnoreCase))
+        {
+            var qualityLimit = entry.Quality == "best" ? string.Empty : $"[height<={entry.Quality}]";
+            var formatSelector = IsTikTokUrl(entry.Url)
+                ? entry.Quality == "best" ? "b" : $"b[width<={entry.Quality}]/b[height<={entry.Quality}]/b"
+                : IsFacebookUrl(entry.Url)
+                    ? "hd/sd/b"
+                    : $"bv*{qualityLimit}/b{qualityLimit}/b";
+            args.AddRange(["-f", formatSelector, "--merge-output-format", "mp4"]);
         }
         else
         {
@@ -589,7 +670,8 @@ public sealed class MediaDownloader : IDownloader, IDisposable
         "mp3" => "mp3",
         "mp4" or null or "" => "mp4",
         "srt" or "subtitles" or "subs" => "subtitles",
-        _ => throw new ArgumentException("Format musi być mp3, mp4 albo subtitles.", nameof(value))
+        "storyboard" or "snapshots" or "contact-sheet" or "contactsheet" => "storyboard",
+        _ => throw new ArgumentException("Format musi być mp3, mp4, subtitles albo storyboard.", nameof(value))
     };
 
     private static string ParseQuality(string format, string? value)
@@ -597,6 +679,10 @@ public sealed class MediaDownloader : IDownloader, IDisposable
         if (format == "subtitles")
         {
             return "srt";
+        }
+        if (format == "storyboard" && string.Equals(value?.Trim(), "best", StringComparison.OrdinalIgnoreCase))
+        {
+            return "best";
         }
         var quality = string.IsNullOrWhiteSpace(value) ? (format == "mp3" ? "192" : "720") : value.Trim().TrimEnd('k', 'K', 'p', 'P');
         var valid = format == "mp3" ? new[] { "128", "192", "320" } : new[] { "360", "480", "720", "1080" };
@@ -621,6 +707,85 @@ public sealed class MediaDownloader : IDownloader, IDisposable
         }
 
         return new SubtitleOptions(languages.Length == 0 ? "all" : string.Join(',', languages), includeAuto);
+    }
+
+    private static StoryboardOptions ParseStoryboardOptions(DownloadStartRequest request)
+    {
+        if (!string.IsNullOrWhiteSpace(request.StoryboardEvery) && request.StoryboardCount.HasValue)
+        {
+            throw new ArgumentException("Storyboard przyjmuje every= albo count=, ale nie oba jednocześnie.");
+        }
+
+        TimeSpan? every = null;
+        if (!string.IsNullOrWhiteSpace(request.StoryboardEvery))
+        {
+            every = ParseInterval(request.StoryboardEvery);
+        }
+        if (request.StoryboardCount is <= 0)
+        {
+            throw new ArgumentException("count musi być dodatnią liczbą klatek.");
+        }
+
+        var width = request.StoryboardWidth ?? 320;
+        if (width is < 120 or > 1920)
+        {
+            throw new ArgumentException("width musi mieścić się w zakresie 120–1920.");
+        }
+        var columns = request.StoryboardColumns ?? 4;
+        if (columns is < 1 or > 10)
+        {
+            throw new ArgumentException("cols musi mieścić się w zakresie 1–10.");
+        }
+        var output = request.StoryboardOutput?.Trim().ToLowerInvariant() ?? "sheet";
+        if (output is not ("sheet" or "zip" or "both"))
+        {
+            throw new ArgumentException("output musi być sheet, zip albo both.");
+        }
+        var imageFormat = request.StoryboardImageFormat?.Trim().ToLowerInvariant() ?? "jpg";
+        if (imageFormat == "jpeg") imageFormat = "jpg";
+        if (imageFormat is not ("jpg" or "png" or "webp"))
+        {
+            throw new ArgumentException("Format obrazu musi być jpg, png albo webp.");
+        }
+        var imageQuality = request.StoryboardImageQuality ?? 85;
+        if (imageQuality is < 1 or > 100)
+        {
+            throw new ArgumentException("image_quality musi mieścić się w zakresie 1–100.");
+        }
+
+        return new StoryboardOptions(
+            every,
+            request.StoryboardCount,
+            width,
+            columns,
+            output,
+            imageFormat,
+            imageQuality,
+            request.StoryboardTimestamps ?? true);
+    }
+
+    private static TimeSpan ParseInterval(string raw)
+    {
+        var value = raw.Trim().ToLowerInvariant();
+        if (TryParseTimestamp(value, out var timestamp) && timestamp > TimeSpan.Zero)
+        {
+            return timestamp;
+        }
+        var match = System.Text.RegularExpressions.Regex.Match(value, @"^(?<number>\d+(?:\.\d+)?)(?<unit>ms|s|m|h)$");
+        if (!match.Success
+            || !double.TryParse(match.Groups["number"].Value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var number)
+            || number <= 0)
+        {
+            throw new ArgumentException("every musi mieć format np. 5s, 30s, 2m lub 00:15.");
+        }
+        return match.Groups["unit"].Value switch
+        {
+            "ms" => TimeSpan.FromMilliseconds(number),
+            "s" => TimeSpan.FromSeconds(number),
+            "m" => TimeSpan.FromMinutes(number),
+            "h" => TimeSpan.FromHours(number),
+            _ => throw new ArgumentException("Nieobsługiwany interwał storyboardu.")
+        };
     }
 
     private MediaClip? ParseClip(string? rawStart, string? rawEnd, double? durationSeconds)
@@ -817,6 +982,32 @@ public sealed class MediaDownloader : IDownloader, IDisposable
         }
     }
 
+    private async Task BurnClipSubtitlesAsync(MediaEntry entry, string videoPath, string subtitlePath, CancellationToken ct)
+    {
+        var renderDirectory = Path.Combine(entry.TempDirectory!, "subtitle-render");
+        Directory.CreateDirectory(renderDirectory);
+        File.Copy(subtitlePath, Path.Combine(renderDirectory, "clip.srt"));
+        var renderedPath = Path.Combine(renderDirectory, "rendered.mp4");
+        const string subtitleFilter = "subtitles=clip.srt:force_style='FontName=Arial,FontSize=16,PrimaryColour=&H00FFFFFF,OutlineColour=&H80000000,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=22'";
+
+        entry.Process?.Dispose();
+        using var process = StartProcess(_ffmpegPath,
+            ["-y", "-hide_banner", "-loglevel", "error", "-i", videoPath,
+                "-vf", subtitleFilter, "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+                "-pix_fmt", "yuv420p", "-c:a", "copy", "-movflags", "+faststart", renderedPath],
+            renderDirectory);
+        entry.Process = process;
+        Log(entry, "burning subtitles into MP4");
+        var result = await ReadProcessAsync(process, entry, ct).ConfigureAwait(false);
+        if (process.ExitCode != 0 || !File.Exists(renderedPath) || new FileInfo(renderedPath).Length == 0)
+        {
+            throw new InvalidOperationException($"Nie udało się wypalić napisów w MP4: {Tail(result.Error)}");
+        }
+
+        File.Move(renderedPath, videoPath, overwrite: true);
+        entry.Process = null;
+    }
+
     private static void TryKill(Process? process)
     {
         try { if (process is { HasExited: false }) process.Kill(entireProcessTree: true); } catch { }
@@ -834,7 +1025,7 @@ public sealed class MediaDownloader : IDownloader, IDisposable
 
     private sealed record MediaEntry
     {
-        public MediaEntry(string id, string name, string url, string format, string quality, MediaClip? clip, SubtitleOptions? subtitles, string ownerUserId, string status,
+        public MediaEntry(string id, string name, string url, string format, string quality, MediaClip? clip, SubtitleOptions? subtitles, StoryboardOptions? storyboard, string ownerUserId, string status,
             double progress, long sizeBytes, long downloadedBytes, string? outputPath, CancellationTokenSource cancellation)
         {
             Id = id;
@@ -844,6 +1035,7 @@ public sealed class MediaDownloader : IDownloader, IDisposable
             Quality = quality;
             Clip = clip;
             Subtitles = subtitles;
+            Storyboard = storyboard;
             OwnerUserId = ownerUserId;
             Status = status;
             Progress = progress;
@@ -860,6 +1052,7 @@ public sealed class MediaDownloader : IDownloader, IDisposable
         public string Quality { get; init; } = string.Empty;
         public MediaClip? Clip { get; init; }
         public SubtitleOptions? Subtitles { get; init; }
+        public StoryboardOptions? Storyboard { get; init; }
         public string OwnerUserId { get; init; } = "unknown";
         public string Status { get; set; }
         public double Progress { get; set; }

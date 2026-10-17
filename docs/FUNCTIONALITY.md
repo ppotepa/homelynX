@@ -32,6 +32,10 @@ System capabilities include help/capability listing, health, ping, status, metri
 
 Media capabilities provide media-library listing through the configured filesystem and optional TTS through an externally configured HTTP integration. The default compose stack does not start a TTS service.
 
+For media downloads, `mp4 <quality> clip <start> <end> srt <language>` downloads the clip, aligns source captions to the clip, removes repeated rows from YouTube's rolling captions, burns the selected language into the MP4, and saves the aligned SRT beside it. A request for `srt <language>` without `mp4` downloads only the subtitle file. MP4 downloads without a clip retain separate subtitle files when subtitles are requested.
+
+`storyboard [start end] every=<interval>|count=<frames>` creates timestamped contact sheets from one downloaded video stream. Options include source `quality`, frame `width`, `cols`, `subs`, `timestamps`, `output=sheet|zip|both`, `format=jpg|png|webp`, and `image_quality`. Large sheets are split into pages and delivered as a ZIP.
+
 ## Query
 
 `query.execute` provides structured read-only access to registered runtime snapshot sources through DuckDB.

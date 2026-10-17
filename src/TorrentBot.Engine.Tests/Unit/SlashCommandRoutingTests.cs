@@ -90,6 +90,43 @@ public sealed class SlashCommandRoutingTests
     }
 
     [Fact]
+    public void ParseParameters_download_media_parses_storyboard_options()
+    {
+        var parameters = SlashCommandRouting.ParseParameters(
+            "/download_media",
+            "https://youtu.be/example storyboard 1:00 3:00 every=10s quality=1080 width=480 cols=3 subs=pl output=both format=png image_quality=92 timestamps=off");
+
+        Assert.NotNull(parameters);
+        Assert.Equal("storyboard", parameters!["format"]);
+        Assert.Equal("1:00", parameters["clipStart"]);
+        Assert.Equal("3:00", parameters["clipEnd"]);
+        Assert.Equal("10s", parameters["every"]);
+        Assert.Equal("1080", parameters["quality"]);
+        Assert.Equal(480, parameters["width"]);
+        Assert.Equal(3, parameters["columns"]);
+        Assert.Equal("pl,auto", parameters["subtitles"]);
+        Assert.Equal("both", parameters["output"]);
+        Assert.Equal("png", parameters["imageFormat"]);
+        Assert.Equal(92, parameters["imageQuality"]);
+        Assert.Equal(false, parameters["timestamps"]);
+    }
+
+    [Theory]
+    [InlineData("snapshots")]
+    [InlineData("contact-sheet")]
+    [InlineData("contactsheet")]
+    public void ParseParameters_download_media_accepts_storyboard_aliases(string alias)
+    {
+        var parameters = SlashCommandRouting.ParseParameters(
+            "/download_media",
+            $"https://youtu.be/example {alias} count=12");
+
+        Assert.NotNull(parameters);
+        Assert.Equal("storyboard", parameters!["format"]);
+        Assert.Equal(12, parameters["count"]);
+    }
+
+    [Fact]
     public void ParseParameters_clear_history_forwards_confirmation()
     {
         var parameters = SlashCommandRouting.ParseParameters("/clear_history", "confirm");

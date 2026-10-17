@@ -176,10 +176,21 @@ public static class SlashCommandRouting
     {
         var tokens = remainder.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var result = new Dictionary<string, object?>(StringComparer.Ordinal);
+        var isStoryboard = tokens.Any(token => token.Equals("storyboard", StringComparison.OrdinalIgnoreCase)
+            || token.Equals("snapshots", StringComparison.OrdinalIgnoreCase)
+            || token.Equals("contact-sheet", StringComparison.OrdinalIgnoreCase)
+            || token.Equals("contactsheet", StringComparison.OrdinalIgnoreCase)
+            || token.Equals("format=storyboard", StringComparison.OrdinalIgnoreCase)
+            || token.Equals("type=storyboard", StringComparison.OrdinalIgnoreCase));
         if (tokens.Length > 0 && Uri.TryCreate(tokens[0], UriKind.Absolute, out _))
         {
             result["url"] = tokens[0];
             result["provider"] = "media";
+        }
+
+        if (isStoryboard)
+        {
+            result["format"] = "storyboard";
         }
 
         foreach (var token in tokens.Skip(1))
@@ -189,13 +200,21 @@ public static class SlashCommandRouting
             var key = separator > 0 ? raw[..separator].Trim().ToLowerInvariant() : string.Empty;
             var value = (separator > 0 ? raw[(separator + 1)..] : raw).Trim().ToLowerInvariant();
             if ((key is "format" or "type")
-                && (value is "mp3" or "mp4" or "srt" or "subtitles" or "subs"))
+                && (value is "mp3" or "mp4" or "srt" or "subtitles" or "subs" or "storyboard"))
             {
                 result["format"] = value is "srt" or "subs" ? "subtitles" : value;
                 if (value == "srt")
                 {
                     result["subtitles"] = "all,auto";
                 }
+            }
+            else if (isStoryboard && key == "format" && value is "jpg" or "jpeg" or "png" or "webp")
+            {
+                result["imageFormat"] = value == "jpeg" ? "jpg" : value;
+            }
+            else if (value is "storyboard" or "snapshots" or "contact-sheet" or "contactsheet")
+            {
+                result["format"] = "storyboard";
             }
             else if (value is "mp3" or "mp4")
             {
@@ -205,6 +224,44 @@ public static class SlashCommandRouting
             {
                 result["quality"] = value.TrimEnd('k', 'p');
             }
+            else if (isStoryboard && key == "every")
+            {
+                result["every"] = value;
+            }
+            else if (isStoryboard && key == "count" && int.TryParse(value, out var count))
+            {
+                result["count"] = count;
+            }
+            else if (isStoryboard && key == "width" && int.TryParse(value, out var width))
+            {
+                result["width"] = width;
+            }
+            else if (isStoryboard && key is "cols" or "columns" && int.TryParse(value, out var columns))
+            {
+                result["columns"] = columns;
+            }
+            else if (isStoryboard && key == "output" && value is "sheet" or "zip" or "both")
+            {
+                result["output"] = value;
+            }
+            else if (isStoryboard && key is "image_quality" or "imagequality" && int.TryParse(value, out var imageQuality))
+            {
+                result["imageQuality"] = imageQuality;
+            }
+            else if (isStoryboard && key == "timestamps" && value is "on" or "off" or "true" or "false" or "yes" or "no" or "1" or "0")
+            {
+                result["timestamps"] = value is "on" or "true" or "yes" or "1";
+            }
+            else if (isStoryboard && key is "subs" or "subtitles" && value != "off")
+            {
+                result["subtitles"] = value.Contains("auto", StringComparison.Ordinal)
+                    ? value
+                    : $"{value},auto";
+            }
+            else if (isStoryboard && key is "start" or "end" && IsTimestampToken(value))
+            {
+                result[key == "start" ? "clipStart" : "clipEnd"] = value;
+            }
             else if ((value.EndsWith('k') || value.EndsWith('p'))
                 && int.TryParse(value[..^1], out _))
             {
@@ -213,6 +270,27 @@ public static class SlashCommandRouting
             else if (int.TryParse(value, out _))
             {
                 result["quality"] = value;
+            }
+        }
+
+        if (isStoryboard && !result.ContainsKey("clipStart") && !result.ContainsKey("clipEnd"))
+        {
+            var storyboardAt = Array.FindIndex(tokens, token => token.Equals("storyboard", StringComparison.OrdinalIgnoreCase)
+                || token.Equals("snapshots", StringComparison.OrdinalIgnoreCase)
+                || token.Equals("contact-sheet", StringComparison.OrdinalIgnoreCase)
+                || token.Equals("contactsheet", StringComparison.OrdinalIgnoreCase));
+            if (storyboardAt >= 0)
+            {
+                var range = tokens[(storyboardAt + 1)..]
+                    .TakeWhile(token => !token.Contains('='))
+                    .Where(IsTimestampToken)
+                    .Take(2)
+                    .ToArray();
+                if (range.Length == 2)
+                {
+                    result["clipStart"] = range[0];
+                    result["clipEnd"] = range[1];
+                }
             }
         }
 
@@ -251,6 +329,9 @@ public static class SlashCommandRouting
 
         return result;
     }
+
+    private static bool IsTimestampToken(string value) =>
+        System.Text.RegularExpressions.Regex.IsMatch(value, @"^\d{1,3}(?::\d{1,2}){0,2}$");
 
     public static bool TryParseClip(string text, out string start, out string end)
     {

@@ -6,6 +6,30 @@ namespace TorrentBot.Engine.Tests.Unit;
 public sealed class TelegramDownloadCompletionNotifierTests
 {
     [Fact]
+    public async Task Storyboard_image_is_sent_as_a_photo()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"homelynx-storyboard-{Guid.NewGuid():N}.jpg");
+        await File.WriteAllBytesAsync(path, new byte[128]);
+        try
+        {
+            var messenger = new RecordingTelegramMessenger();
+            new TelegramDownloadCompletionNotifier(messenger).Notify(
+                new DownloadCompletedEvent("job", "storyboard", "media", "user", "42", path, "storyboard"));
+
+            for (var attempt = 0; attempt < 20 && messenger.Photos.Count == 0; attempt++)
+                await Task.Delay(10);
+
+            var photo = Assert.Single(messenger.Photos);
+            Assert.EndsWith(".jpg", photo.FileName, StringComparison.OrdinalIgnoreCase);
+            Assert.Empty(messenger.Videos);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
     public async Task Media_with_problematic_filename_is_sent_with_safe_filename()
     {
         var directory = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), $"homelynx-notifier-{Guid.NewGuid():N}"));

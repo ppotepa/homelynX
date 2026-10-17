@@ -439,14 +439,15 @@ public sealed class TelegramProductionAdapter
             }
 
             var candidate = (separator > 0 ? token[(separator + 1)..] : token).ToLowerInvariant();
-            if (candidate is "mp3" or "mp4" or "srt" or "subtitles" or "subs")
+            if (candidate is "mp3" or "mp4" or "srt" or "subtitles" or "subs"
+                or "storyboard" or "snapshots" or "contact-sheet" or "contactsheet")
             {
-                format = candidate;
+                format = candidate is "snapshots" or "contact-sheet" or "contactsheet" ? "storyboard" : candidate;
                 break;
             }
         }
 
-        if (format is "srt" or "subtitles" or "subs")
+        if (format is "srt" or "subtitles" or "subs" or "storyboard")
         {
             return true;
         }

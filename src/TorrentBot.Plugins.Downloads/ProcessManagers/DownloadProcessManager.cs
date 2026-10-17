@@ -184,6 +184,14 @@ public sealed class DownloadProcessManager : IDownloadProcessManager
             MediaClipStart: GetString(dict, "clipStart") ?? GetString(dict, "mediaClipStart"),
             MediaClipEnd: GetString(dict, "clipEnd") ?? GetString(dict, "mediaClipEnd"),
             MediaSubtitles: GetString(dict, "subtitles") ?? GetString(dict, "mediaSubtitles"),
+            StoryboardEvery: GetString(dict, "every"),
+            StoryboardCount: GetInt(dict, "count"),
+            StoryboardWidth: GetInt(dict, "width"),
+            StoryboardColumns: GetInt(dict, "columns") ?? GetInt(dict, "cols"),
+            StoryboardOutput: GetString(dict, "output"),
+            StoryboardImageFormat: GetString(dict, "imageFormat"),
+            StoryboardImageQuality: GetInt(dict, "imageQuality"),
+            StoryboardTimestamps: GetBool(dict, "timestamps"),
             OwnerUserId: GetString(dict, "ownerUserId")),
         _ => throw new ArgumentException("Unsupported download start payload.", nameof(startPayload))
     };
@@ -194,6 +202,11 @@ public sealed class DownloadProcessManager : IDownloadProcessManager
     private static int? GetInt(IReadOnlyDictionary<string, object?> dict, string key) =>
         dict.TryGetValue(key, out var value) && int.TryParse(value?.ToString(), out var number)
             ? number
+            : null;
+
+    private static bool? GetBool(IReadOnlyDictionary<string, object?> dict, string key) =>
+        dict.TryGetValue(key, out var value) && bool.TryParse(value?.ToString(), out var parsed)
+            ? parsed
             : null;
 
     private sealed record ManagedDownload(
