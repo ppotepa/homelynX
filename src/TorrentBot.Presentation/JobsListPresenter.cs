@@ -21,6 +21,7 @@ public sealed class JobsListPresenter : IArtifactPresenter
         }
 
         var lines = new List<string> { $"Zadania ({jobs.Count}):" };
+        var buttons = new List<RenderedButton>();
         foreach (var job in jobs)
         {
             var id = Get(job, "id") ?? "?";
@@ -28,10 +29,18 @@ public sealed class JobsListPresenter : IArtifactPresenter
             var status = Get(job, "status") ?? "?";
             var progress = Get(job, "progress") ?? "0";
             lines.Add($"  {id} | {type} | {status} | {progress}");
+            var supportsCancellation = bool.TryParse(Get(job, "supportsCancellation"), out var supported) && supported;
+            var terminal = status.Equals("Succeeded", StringComparison.OrdinalIgnoreCase)
+                || status.Equals("Failed", StringComparison.OrdinalIgnoreCase)
+                || status.Equals("Cancelled", StringComparison.OrdinalIgnoreCase);
+            var shortId = id.Length > 8 ? id[^8..] : id;
+            if (supportsCancellation && !terminal && JobButtons.For(id, $"Anuluj {shortId}") is { Count: > 0 } cancel)
+            {
+                buttons.Add(cancel[0]);
+            }
         }
 
-        lines.Add("Anuluj: /job_cancel <id>");
-        return new RenderedOutput(string.Join('\n', lines));
+        return new RenderedOutput(string.Join('\n', lines), buttons);
     }
 
     private static List<Dictionary<string, object?>> ExtractRows(object? raw)

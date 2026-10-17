@@ -59,6 +59,7 @@ public sealed class TelegramDownloadCompletionNotifier : IDownloadCompletionNoti
                     // untouched.
                     await using var stream = File.OpenRead(path);
                     await _messenger.SendDocumentAsync(chatId, stream, fileName, ct).ConfigureAwait(false);
+                    Console.WriteLine($"telegram-download-notification sent type=document format=storyboard file={fileName} bytes={size}");
                 }
                 else
                 {

@@ -31,7 +31,8 @@ public static class TelegramSdkUpdateMapper
                 callback.Message.Chat.Id,
                 callback.From.Id.ToString(),
                 CallbackData: callback.Data,
-                MessageId: callback.Message.MessageId);
+                MessageId: callback.Message.MessageId,
+                CallbackQueryId: callback.Id);
         }
 
         return null;

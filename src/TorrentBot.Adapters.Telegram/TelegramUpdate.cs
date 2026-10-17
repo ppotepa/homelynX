@@ -6,7 +6,8 @@ public sealed record TelegramUpdate(
     string? Text = null,
     long? MessageId = null,
     string? CallbackData = null,
-    TelegramAttachment? Attachment = null) : ITelegramUpdate
+    TelegramAttachment? Attachment = null,
+    string? CallbackQueryId = null) : ITelegramUpdate
 {
     public bool IsCallback => !string.IsNullOrWhiteSpace(CallbackData);
 }

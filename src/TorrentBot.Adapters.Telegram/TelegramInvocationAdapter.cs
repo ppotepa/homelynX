@@ -140,6 +140,17 @@ public sealed class TelegramInvocationAdapter
             return true;
         }
 
+        if (callbackData.StartsWith("job-cancel:", StringComparison.OrdinalIgnoreCase))
+        {
+            var jobId = callbackData["job-cancel:".Length..].Trim();
+            if (!string.IsNullOrWhiteSpace(jobId))
+            {
+                capabilityName = "jobs.cancel";
+                parameters = new Dictionary<string, object?> { ["jobId"] = jobId };
+                return true;
+            }
+        }
+
         if (callbackData.StartsWith("ct:", StringComparison.OrdinalIgnoreCase))
         {
             var parts=callbackData.Split(':',3);

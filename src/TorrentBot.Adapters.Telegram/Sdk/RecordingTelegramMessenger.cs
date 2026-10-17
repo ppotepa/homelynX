@@ -15,9 +15,9 @@ public sealed class RecordingTelegramMessenger : ITelegramMessenger
         return Task.FromResult(messageId);
     }
 
-    public Task EditTextAsync(long chatId, long messageId, string text, CancellationToken ct = default)
+    public Task EditTextAsync(long chatId, long messageId, string text, IReadOnlyList<TelegramInlineButton>? buttons = null, CancellationToken ct = default)
     {
-        Edited.Add(new TelegramOutboundMessage(chatId, text, messageId));
+        Edited.Add(new TelegramOutboundMessage(chatId, text, messageId, buttons));
         return Task.CompletedTask;
     }
 

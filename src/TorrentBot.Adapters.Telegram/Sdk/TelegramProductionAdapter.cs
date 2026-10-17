@@ -65,7 +65,24 @@ public sealed class TelegramProductionAdapter
         var progressMessageId = update.CallbackQuery?.Message?.MessageId
             ?? await _messenger.SendTextAsync(mapped.ChatId, "Working...", ct: ct).ConfigureAwait(false);
 
-        await HandleMappedUpdateAsync(mapped, progressMessageId, ct).ConfigureAwait(false);
+        try
+        {
+            await HandleMappedUpdateAsync(mapped, progressMessageId, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (!string.IsNullOrWhiteSpace(mapped.CallbackQueryId))
+            {
+                try
+                {
+                    await _messenger.AnswerCallbackAsync(mapped.CallbackQueryId, ct: CancellationToken.None).ConfigureAwait(false);
+                }
+                catch
+                {
+                    // The callback result is already visible in the edited message.
+                }
+            }
+        }
     }
 
     public async Task<string> HandleMappedUpdateAsync(ITelegramUpdate mapped, long progressMessageId, CancellationToken ct = default)
@@ -102,7 +119,7 @@ public sealed class TelegramProductionAdapter
             {
                 try
                 {
-                    await _messenger.EditTextAsync(mapped.ChatId, progressMessageId, text, token).ConfigureAwait(false);
+                    await _messenger.EditTextAsync(mapped.ChatId, progressMessageId, text, ct: token).ConfigureAwait(false);
                 }
                 catch
                 {
@@ -220,7 +237,7 @@ public sealed class TelegramProductionAdapter
             var actionText = verbosity >= VerbosityLevel.Full
                 ? TelegramMessageLimits.Truncate(rendered?.Text ?? response.Message)
                 : finalText;
-            await _messenger.SendTextAsync(mapped.ChatId, actionText, buttons, ct).ConfigureAwait(false);
+            await DeliverTextAsync(mapped.ChatId, progressMessageId, actionText, buttons, ct).ConfigureAwait(false);
             return actionText;
         }
 
@@ -254,7 +271,7 @@ public sealed class TelegramProductionAdapter
                         chatId,
                         progressMessageId,
                         $"plan: submitting to orchestrator\n⏳ {detail}",
-                        ct).ConfigureAwait(false);
+                        ct: ct).ConfigureAwait(false);
                 }
             }
         }
@@ -472,16 +489,24 @@ public sealed class TelegramProductionAdapter
 
     private sealed record MediaSelection(string Url, string? Format, string ClipArguments = "");
 
-    private async Task DeliverTextAsync(long chatId, long messageId, string text, CancellationToken ct)
+    private Task DeliverTextAsync(long chatId, long messageId, string text, CancellationToken ct) =>
+        DeliverTextAsync(chatId, messageId, text, buttons: null, ct);
+
+    private async Task DeliverTextAsync(
+        long chatId,
+        long messageId,
+        string text,
+        IReadOnlyList<TelegramInlineButton>? buttons,
+        CancellationToken ct)
     {
         var safeText = TelegramMessageLimits.Truncate(text);
         try
         {
-            await _messenger.EditTextAsync(chatId, messageId, safeText, ct).ConfigureAwait(false);
+            await _messenger.EditTextAsync(chatId, messageId, safeText, buttons, ct).ConfigureAwait(false);
         }
         catch
         {
-            await _messenger.SendTextAsync(chatId, safeText, ct: ct).ConfigureAwait(false);
+            await _messenger.SendTextAsync(chatId, safeText, buttons, ct).ConfigureAwait(false);
         }
     }
 

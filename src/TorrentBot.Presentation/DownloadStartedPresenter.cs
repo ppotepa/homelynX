@@ -16,6 +16,7 @@ public sealed class DownloadStartedPresenter : IArtifactPresenter
             download.Provider,
             download.JobId,
             download.DownloadId);
-        return new RenderedOutput(text);
+        var buttons = JobButtons.For(download.JobId);
+        return new RenderedOutput(text, buttons);
     }
 }

@@ -23,8 +23,13 @@ public sealed class TelegramBotSdkMessenger : ITelegramMessenger
         return message.MessageId;
     }
 
-    public Task EditTextAsync(long chatId, long messageId, string text, CancellationToken ct = default) =>
-        _client.EditMessageText(chatId, (int)messageId, text, cancellationToken: ct);
+    public Task EditTextAsync(long chatId, long messageId, string text, IReadOnlyList<TelegramInlineButton>? buttons = null, CancellationToken ct = default)
+    {
+        InlineKeyboardMarkup? markup = buttons is { Count: > 0 }
+            ? new InlineKeyboardMarkup(buttons.Select(button => new[] { InlineKeyboardButton.WithCallbackData(button.Text, button.CallbackData) }))
+            : null;
+        return _client.EditMessageText(chatId, (int)messageId, text, replyMarkup: markup, cancellationToken: ct);
+    }
 
     public Task AnswerCallbackAsync(string callbackQueryId, string? text = null, CancellationToken ct = default) =>
         _client.AnswerCallbackQuery(callbackQueryId, text, cancellationToken: ct);
