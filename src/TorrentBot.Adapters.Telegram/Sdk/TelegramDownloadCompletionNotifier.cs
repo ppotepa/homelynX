@@ -46,12 +46,15 @@ public sealed class TelegramDownloadCompletionNotifier : IDownloadCompletionNoti
             }
 
             var fileName = MakeTelegramFileName(path);
-            if (string.Equals(completedEvent.MediaFormat, "storyboard", StringComparison.OrdinalIgnoreCase))
+            var extension = Path.GetExtension(path);
+            var isImage = extension.Equals(".jpg", StringComparison.OrdinalIgnoreCase)
+                || extension.Equals(".jpeg", StringComparison.OrdinalIgnoreCase)
+                || extension.Equals(".png", StringComparison.OrdinalIgnoreCase)
+                || extension.Equals(".webp", StringComparison.OrdinalIgnoreCase);
+            var isArchive = extension.Equals(".zip", StringComparison.OrdinalIgnoreCase);
+            if (isImage || isArchive || string.Equals(completedEvent.MediaFormat, "storyboard", StringComparison.OrdinalIgnoreCase))
             {
-                if (path.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase)
-                    || path.EndsWith(".jpeg", StringComparison.OrdinalIgnoreCase)
-                    || path.EndsWith(".png", StringComparison.OrdinalIgnoreCase)
-                    || path.EndsWith(".webp", StringComparison.OrdinalIgnoreCase))
+                if (isImage)
                 {
                     // Telegram recompresses files sent through SendPhoto. A
                     // storyboard is intentionally delivered as a document so
@@ -59,22 +62,22 @@ public sealed class TelegramDownloadCompletionNotifier : IDownloadCompletionNoti
                     // untouched.
                     await using var stream = File.OpenRead(path);
                     await _messenger.SendDocumentAsync(chatId, stream, fileName, ct).ConfigureAwait(false);
-                    Console.WriteLine($"telegram-download-notification sent type=document format=storyboard file={fileName} bytes={size}");
                 }
                 else
                 {
                     await using var stream = File.OpenRead(path);
                     await _messenger.SendDocumentAsync(chatId, stream, fileName, ct).ConfigureAwait(false);
                 }
+                Console.WriteLine($"telegram-download-notification sent type=document declaredFormat={completedEvent.MediaFormat ?? "unknown"} extension={extension} file={fileName} bytes={size}");
             }
             else if (string.Equals(completedEvent.MediaFormat, "mp3", StringComparison.OrdinalIgnoreCase)
-                || path.EndsWith(".mp3", StringComparison.OrdinalIgnoreCase))
+                || extension.Equals(".mp3", StringComparison.OrdinalIgnoreCase))
             {
                 await using var stream = File.OpenRead(path);
                 await _messenger.SendAudioAsync(chatId, stream, fileName, ct).ConfigureAwait(false);
             }
             else if (string.Equals(completedEvent.MediaFormat, "subtitles", StringComparison.OrdinalIgnoreCase)
-                || path.EndsWith(".srt", StringComparison.OrdinalIgnoreCase))
+                || extension.Equals(".srt", StringComparison.OrdinalIgnoreCase))
             {
                 await using var stream = File.OpenRead(path);
                 await _messenger.SendDocumentAsync(chatId, stream, fileName, ct).ConfigureAwait(false);
@@ -85,6 +88,7 @@ public sealed class TelegramDownloadCompletionNotifier : IDownloadCompletionNoti
                 {
                     await using var stream = File.OpenRead(path);
                     await _messenger.SendVideoAsync(chatId, stream, fileName, ct).ConfigureAwait(false);
+                    Console.WriteLine($"telegram-download-notification sent type=video declaredFormat={completedEvent.MediaFormat ?? "unknown"} extension={extension} file={fileName} bytes={size}");
                 }
                 catch (Exception videoException) when (videoException is not OperationCanceledException)
                 {
