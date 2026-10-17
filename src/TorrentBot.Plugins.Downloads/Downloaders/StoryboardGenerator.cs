@@ -86,7 +86,11 @@ internal static class StoryboardGenerator
             throw new InvalidOperationException("FFmpeg nie utworzył żadnych klatek storyboardu.");
         }
 
-        var pageCapacity = options.Columns * RowsPerPage;
+        // `sheet` means one directly sendable image. Pagination is useful only
+        // for archive outputs, where every generated page can be retained.
+        var pageCapacity = options.Output == "sheet"
+            ? frames.Count
+            : options.Columns * RowsPerPage;
         var pages = new List<string>();
         for (var first = 0; first < frames.Count; first += pageCapacity)
         {
@@ -108,7 +112,7 @@ internal static class StoryboardGenerator
         }
 
         var safeBaseName = string.IsNullOrWhiteSpace(baseName) ? "storyboard" : baseName;
-        if (options.Output == "sheet" && pages.Count == 1)
+        if (options.Output == "sheet")
         {
             var destination = NextAvailablePath(destinationDirectory, safeBaseName, options.ImageFormat);
             File.Move(pages[0], destination);

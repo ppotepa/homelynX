@@ -114,6 +114,43 @@ public sealed class StoryboardGeneratorIntegrationTests
         }
     }
 
+    [Fact]
+    public async Task Sheet_output_stays_an_image_when_it_exceeds_the_archive_page_size()
+    {
+        if (!OperatingSystem.IsLinux() || !File.Exists("/usr/bin/ffmpeg")) return;
+
+        var root = Path.Combine(Path.GetTempPath(), $"homelynx-storyboard-large-sheet-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(root);
+        try
+        {
+            var source = Path.Combine(root, "source.mp4");
+            await RunAsync("/usr/bin/ffmpeg",
+                ["-y", "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=size=160x90:rate=5:duration=7", "-c:v", "mpeg4", source],
+                root);
+
+            var result = await StoryboardGenerator.GenerateAsync(
+                "/usr/bin/ffmpeg",
+                source,
+                Path.Combine(root, "work"),
+                Path.Combine(root, "output"),
+                "large sheet",
+                TimeSpan.FromSeconds(7),
+                TimeSpan.Zero,
+                new StoryboardOptions(TimeSpan.FromSeconds(1), null, 160, 1, "sheet", "jpg", 85, true),
+                null,
+                CancellationToken.None);
+
+            Assert.Equal(7, result.FrameCount);
+            Assert.Equal(1, result.PageCount);
+            Assert.EndsWith(".jpg", result.ArtifactPath, StringComparison.OrdinalIgnoreCase);
+            Assert.False(result.ArtifactPath.EndsWith(".zip", StringComparison.OrdinalIgnoreCase));
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
     private static async Task RunAsync(string executable, IEnumerable<string> arguments, string workingDirectory)
     {
         var info = new ProcessStartInfo(executable)
