@@ -74,7 +74,7 @@ internal static class DownloadContracts
             new ParameterSpec("quality", "string", "Audio bitrate or video height"),
             new ParameterSpec("clipStart", "string", "Clip start timestamp"),
             new ParameterSpec("clipEnd", "string", "Clip end timestamp"),
-            new ParameterSpec("subtitles", "string", "Subtitle language codes"),
+            new ParameterSpec("subtitles", "string", "Subtitle language codes; sources without captions are transcribed from speech, add 'fast' for the quicker, less accurate model, 'best' for the slowest, most accurate one, and 'summary' for a text summary of the subtitles"),
             new ParameterSpec("every", "string", "Storyboard frame interval, e.g. 10s or 2m"),
             new ParameterSpec("count", "integer", "Evenly distributed storyboard frame count"),
             new ParameterSpec("width", "integer", "Storyboard frame width"),

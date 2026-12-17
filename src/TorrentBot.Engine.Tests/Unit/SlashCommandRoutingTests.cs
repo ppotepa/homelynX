@@ -89,6 +89,41 @@ public sealed class SlashCommandRoutingTests
         Assert.Equal(expectedLanguages, parameters["subtitles"]);
     }
 
+    [Theory]
+    [InlineData("https://www.twitch.tv/videos/2960619702 srt en clip 1:00:00 1:20:00", "en,auto", "1:00:00", "1:20:00")]
+    [InlineData("https://www.twitch.tv/videos/2960619702 srt en fast clip 1:00:00 1:20:00", "en,auto,fast", "1:00:00", "1:20:00")]
+    [InlineData("https://www.twitch.tv/videos/2960619702 srt fast clip(1:30, 2:00)", "all,auto,fast", "1:30", "2:00")]
+    [InlineData("https://www.twitch.tv/videos/2960619702 srt en best clip 1:00:00 1:20:00", "en,auto,best", "1:00:00", "1:20:00")]
+    [InlineData("https://www.twitch.tv/videos/2960619702 srt en fast best clip 1:00:00 1:20:00", "en,auto,best", "1:00:00", "1:20:00")]
+    public void ParseParameters_srt_with_clip_range_and_fast_transcription(
+        string command,
+        string expectedSubtitles,
+        string expectedStart,
+        string expectedEnd)
+    {
+        var parameters = SlashCommandRouting.ParseParameters("/download_media", command);
+
+        Assert.NotNull(parameters);
+        Assert.Equal("subtitles", parameters!["format"]);
+        Assert.Equal(expectedSubtitles, parameters["subtitles"]);
+        Assert.Equal(expectedStart, parameters["clipStart"]);
+        Assert.Equal(expectedEnd, parameters["clipEnd"]);
+    }
+
+    [Theory]
+    [InlineData("https://www.twitch.tv/videos/2960619702 srt en clip 1:00:00 1:20:00 summary", "subtitles", "en,auto,summary")]
+    [InlineData("https://www.twitch.tv/videos/2960619702 streszczenie", "subtitles", "all,auto,summary")]
+    [InlineData("https://www.twitch.tv/videos/2960619702 srt en fast tldr", "subtitles", "en,auto,fast,summary")]
+    [InlineData("https://youtu.be/example mp4 720 srt en summary", "mp4", "en,auto,summary")]
+    public void ParseParameters_summary_requests_subtitles_with_a_summary(string command, string expectedFormat, string expectedSubtitles)
+    {
+        var parameters = SlashCommandRouting.ParseParameters("/download_media", command);
+
+        Assert.NotNull(parameters);
+        Assert.Equal(expectedFormat, parameters!["format"]);
+        Assert.Equal(expectedSubtitles, parameters["subtitles"]);
+    }
+
     [Fact]
     public void ParseParameters_download_media_parses_storyboard_options()
     {

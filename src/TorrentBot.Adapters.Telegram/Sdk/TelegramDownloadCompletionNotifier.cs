@@ -32,6 +32,68 @@ public sealed class TelegramDownloadCompletionNotifier : IDownloadCompletionNoti
 
     private async Task SendAsync(long chatId, DownloadCompletedEvent completedEvent, CancellationToken ct)
     {
+        await SendArtifactAsync(chatId, completedEvent, ct).ConfigureAwait(false);
+        await SendSummaryAsync(chatId, completedEvent, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Sends the requested summary of the subtitles, or why it is missing, as plain text messages.</summary>
+    private async Task SendSummaryAsync(long chatId, DownloadCompletedEvent completedEvent, CancellationToken ct)
+    {
+        try
+        {
+            string text;
+            if (!string.IsNullOrWhiteSpace(completedEvent.SummaryPath) && File.Exists(completedEvent.SummaryPath))
+            {
+                text = $"Streszczenie:\n\n{(await File.ReadAllTextAsync(completedEvent.SummaryPath, ct).ConfigureAwait(false)).Trim()}";
+            }
+            else if (!string.IsNullOrWhiteSpace(completedEvent.SummaryError))
+            {
+                text = $"Brak streszczenia: {completedEvent.SummaryError}";
+            }
+            else
+            {
+                return;
+            }
+
+            foreach (var part in SplitMessage(text, TelegramTextLimit))
+            {
+                await _messenger.SendTextAsync(chatId, part, ct: ct).ConfigureAwait(false);
+            }
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            Console.Error.WriteLine($"telegram-download-notification summary-failed path={completedEvent.SummaryPath} type={exception.GetType().Name}: {exception.Message}");
+        }
+    }
+
+    private const int TelegramTextLimit = 4000;
+
+    /// <summary>Splits text into messages under Telegram's limit, at line breaks where possible.</summary>
+    public static IEnumerable<string> SplitMessage(string text, int limit)
+    {
+        var rest = text.Trim();
+        while (rest.Length > limit)
+        {
+            var cut = rest.LastIndexOf('\n', limit - 1);
+            if (cut < limit / 2)
+            {
+                cut = rest.LastIndexOf(' ', limit - 1);
+            }
+            if (cut <= 0)
+            {
+                cut = limit;
+            }
+            yield return rest[..cut].TrimEnd();
+            rest = rest[cut..].TrimStart();
+        }
+        if (rest.Length > 0)
+        {
+            yield return rest;
+        }
+    }
+
+    private async Task SendArtifactAsync(long chatId, DownloadCompletedEvent completedEvent, CancellationToken ct)
+    {
         try
         {
             var path = completedEvent.ArtifactPath!;

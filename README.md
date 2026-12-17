@@ -59,6 +59,23 @@ https://www.youtube.com/watch?v=JXXbMDSl4dA mp4 720 clip 0:26 0:47 srt en
 
 `/download_media` accepts the same options. The bot also saves a clip-aligned `.en.srt` beside the MP4. Repeated lines in YouTube's rolling captions are shown once so they do not jump between rows. A standalone `srt en` request downloads captions without a video.
 
+When a source has no captions, such as a Twitch VOD, the bot transcribes the speech with Whisper (`faster-whisper`, CPU). For a time range, only that part of the audio is fetched and transcribed:
+
+```text
+https://www.twitch.tv/videos/<id> srt en clip 1:00:00 1:20:00
+```
+
+Silence is skipped, so a mostly quiet stream transcribes quickly and gets no invented lines. English speech uses `base.en`, other languages `small`. Add `fast` (`srt en fast`) for about 1.4× more speed with weaker punctuation (English only), or `best` (`srt en best`) for `large-v3-turbo`, the most accurate model, about 6× slower. A VOD whose broadcast is still running can be transcribed up to the current moment. Models download on first use into `/data/models/whisper`.
+
+Add `summary` (or `streszczenie`, `tldr`) to get a short text summary after the subtitles, made by an [OpenCode](https://opencode.ai) model: a few sentences on what the video is, then the key moments with their times in the source video. `summary` alone implies `srt`:
+
+```text
+https://www.twitch.tv/videos/<id> srt en clip 1:00:00 1:20:00 summary
+https://www.twitch.tv/videos/<id> summary
+```
+
+The summary is written in `MEDIA_SUMMARY_LANGUAGE` (default `pl`) with `MEDIA_SUMMARY_MODEL` (default `opencode/big-pickle`, one of OpenCode's free models, which have a small shared quota). For regular use, connect a provider once with `docker compose exec homelynx-bot sh -c 'XDG_DATA_HOME=/data/opencode/data XDG_CONFIG_HOME=/data/opencode/config opencode auth login'` and set `MEDIA_SUMMARY_MODEL` to one of its models (`opencode models`). The model runs with every OpenCode permission denied, so text spoken in a video cannot make it run commands or read files. If the summary fails, the subtitles are still delivered with a note saying why.
+
 Generate a timestamped contact sheet directly from a video URL with `storyboard`:
 
 ```text

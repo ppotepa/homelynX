@@ -1,0 +1,5 @@
+#!/bin/sh
+# Entry point the bot calls (MEDIA_TRANSCRIBER_PATH). Runs the transcriber in
+# its own virtual environment with Python isolated from the working directory.
+exec "${HOMELYNX_TRANSCRIBER_PYTHON:-/opt/whisper/bin/python}" -I \
+    "${HOMELYNX_TRANSCRIBER_SCRIPT:-/opt/whisper/homelynx_transcribe.py}" "$@"

@@ -305,21 +305,34 @@ public static class SlashCommandRouting
         if (subtitlesAt >= 0)
         {
             var languages = tokens[(subtitlesAt + 1)..]
-                .Where(token => System.Text.RegularExpressions.Regex.IsMatch(token, "^(?:[a-z]{2,3}(?:-[a-z]+)?|all|auto)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+                .Where(token => System.Text.RegularExpressions.Regex.IsMatch(token, "^(?:[a-z]{2,3}(?:-[a-z]+)?|all|auto|fast|best)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
                 .Select(token => token.ToLowerInvariant())
                 .ToArray();
             var subtitleCommand = tokens[subtitlesAt];
             var includeAutoByDefault = subtitleCommand.Equals("srt", StringComparison.OrdinalIgnoreCase);
-            var selectedLanguages = languages.Where(language => language != "auto").ToArray();
+            var fast = languages.Contains("fast", StringComparer.Ordinal);
+            var best = languages.Contains("best", StringComparer.Ordinal);
+            var selectedLanguages = languages.Where(language => language is not "auto" and not "fast" and not "best").ToArray();
             if (selectedLanguages.Length == 0)
             {
                 selectedLanguages = ["all"];
             }
 
             var includeAuto = includeAutoByDefault || languages.Contains("auto", StringComparer.Ordinal);
-            result["subtitles"] = string.Join(',', includeAuto
-                ? selectedLanguages.Append("auto")
-                : selectedLanguages);
+            var subtitleOptions = includeAuto ? selectedLanguages.Append("auto") : selectedLanguages;
+            string[] modelOptions = best ? ["best"] : fast ? ["fast"] : [];
+            result["subtitles"] = string.Join(',', subtitleOptions.Concat(modelOptions));
+            if (!result.ContainsKey("format"))
+            {
+                result["format"] = "subtitles";
+            }
+        }
+
+        // A summary is made from subtitles, so asking for one alone implies "srt".
+        if (tokens.Skip(1).Any(IsSummaryToken))
+        {
+            var current = result.TryGetValue("subtitles", out var existing) ? existing?.ToString() : null;
+            result["subtitles"] = string.IsNullOrWhiteSpace(current) ? "all,auto,summary" : $"{current},summary";
             if (!result.ContainsKey("format"))
             {
                 result["format"] = "subtitles";
@@ -328,6 +341,11 @@ public static class SlashCommandRouting
 
         return result;
     }
+
+    private static bool IsSummaryToken(string token) =>
+        token.Equals("summary", StringComparison.OrdinalIgnoreCase)
+        || token.Equals("streszczenie", StringComparison.OrdinalIgnoreCase)
+        || token.Equals("tldr", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsTimestampToken(string value) =>
         System.Text.RegularExpressions.Regex.IsMatch(value, @"^\d{1,3}(?::\d{1,2}){0,2}$");

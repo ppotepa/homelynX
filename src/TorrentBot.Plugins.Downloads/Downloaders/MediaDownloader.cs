@@ -10,7 +10,7 @@ namespace TorrentBot.Plugins.Downloads.Downloaders;
 /// The process is intentionally isolated behind IDownloader so torrent jobs keep
 /// using the existing qBittorrent integration.
 /// </summary>
-public sealed class MediaDownloader : IDownloader, IDisposable
+public sealed partial class MediaDownloader : IDownloader, IDisposable
 {
     private readonly ConcurrentDictionary<string, MediaEntry> _downloads = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _userGates = new(StringComparer.Ordinal);
@@ -36,7 +36,11 @@ public sealed class MediaDownloader : IDownloader, IDisposable
         int? maxConcurrency = null,
         int? maxPerUser = null,
         int? timeoutSeconds = null,
-        bool? enabled = null)
+        bool? enabled = null,
+        string? transcriberPath = null,
+        bool? transcriptionEnabled = null,
+        int? transcriptionTimeoutSeconds = null,
+        string? summarizerPath = null)
     {
         _ytDlpPath = ytDlpPath ?? Environment.GetEnvironmentVariable("YTDLP_PATH") ?? "yt-dlp";
         _ffmpegPath = ffmpegPath ?? Environment.GetEnvironmentVariable("FFMPEG_PATH") ?? "ffmpeg";
@@ -63,6 +67,9 @@ public sealed class MediaDownloader : IDownloader, IDisposable
         _timeoutSeconds = ReadPositiveSetting(timeoutSeconds, "MEDIA_DOWNLOAD_TIMEOUT_SECONDS", 1_200);
         _enabled = ReadBooleanSetting(enabled, "MEDIA_DOWNLOAD_ENABLED", true);
         _downloadGate = new SemaphoreSlim(_maxConcurrency, _maxConcurrency);
+        _transcription = TranscriptionSettings.FromEnvironment(transcriberPath, transcriptionEnabled, transcriptionTimeoutSeconds);
+        _transcriptionGate = new SemaphoreSlim(_transcription.MaxConcurrency, _transcription.MaxConcurrency);
+        _summary = SummarySettings.FromEnvironment(summarizerPath);
     }
 
     public string Type => "media";
@@ -100,14 +107,21 @@ public sealed class MediaDownloader : IDownloader, IDisposable
         }
         var clip = ParseClip(request.MediaClipStart, request.MediaClipEnd, probe.DurationSeconds);
 
-        if (probe.IsLive)
+        // yt-dlp reports a Twitch VOD whose broadcast is still running as live.
+        // Its recorded part can still be transcribed from a playlist snapshot.
+        var recordingInProgress = probe.IsLive && format == "subtitles" && IsTwitchVodUrl(url) && _transcription.IsAvailable;
+        if (probe.IsLive && !recordingInProgress)
         {
-            throw new InvalidOperationException("Transmisje na żywo nie są obsługiwane.");
+            throw new InvalidOperationException(IsTwitchVodUrl(url)
+                ? "Ta transmisja na Twitchu wciąż trwa; dla trwającego VOD-a można teraz pobrać tylko napisy (srt)."
+                : "Transmisje na żywo nie są obsługiwane.");
         }
 
-        if (probe.DurationSeconds is null || probe.DurationSeconds > _maxDurationSeconds)
+        // The limit guards the work actually done, so a short clip of a long VOD is allowed.
+        var processedSeconds = clip is null ? probe.DurationSeconds : ClipLength(clip).TotalSeconds;
+        if (processedSeconds is null || processedSeconds > _maxDurationSeconds)
         {
-            throw new InvalidOperationException($"Materiał musi mieć znany czas trwania i nie może przekraczać {_maxDurationSeconds / 3600} godzin.");
+            throw new InvalidOperationException($"Materiał musi mieć znany czas trwania, a pobierany fragment nie może przekraczać {FormatHours(_maxDurationSeconds)}; użyj clip <start> <koniec>, aby wybrać krótszy zakres.");
         }
 
         var id = $"media-{Guid.NewGuid():N}";
@@ -126,7 +140,10 @@ public sealed class MediaDownloader : IDownloader, IDisposable
             0,
             0,
             null,
-            new CancellationTokenSource());
+            new CancellationTokenSource())
+        {
+            RecordingInProgress = recordingInProgress
+        };
         _downloads[id] = entry;
         Update(id, e => e with { Status = "queued" });
 
@@ -218,6 +235,8 @@ public sealed class MediaDownloader : IDownloader, IDisposable
             ["category"] = entry.Format,
             ["error"] = entry.Error,
             ["outputPath"] = entry.OutputPath,
+            ["summaryPath"] = entry.SummaryPath,
+            ["summaryError"] = entry.SummaryError,
             ["url"] = entry.Url
         }).ToList();
 
@@ -273,26 +292,36 @@ public sealed class MediaDownloader : IDownloader, IDisposable
             Directory.CreateDirectory(entry.TempDirectory);
             Update(entry.Id, e => e with { Status = "downloading" });
 
-            var outputTemplate = Path.Combine(entry.TempDirectory, $"{probe.Id}.%(ext)s");
-            var arguments = BuildDownloadArguments(entry, outputTemplate);
-            var process = StartProcess(_ytDlpPath, arguments, entry.TempDirectory);
-            entry.Process = process;
+            // A running broadcast has no captions yet, and yt-dlp would start
+            // recording it from the live edge, so go straight to transcription.
+            if (!entry.RecordingInProgress)
+            {
+                var outputTemplate = Path.Combine(entry.TempDirectory, $"{probe.Id}.%(ext)s");
+                var arguments = BuildDownloadArguments(entry, outputTemplate);
+                var process = StartProcess(_ytDlpPath, arguments, entry.TempDirectory);
+                entry.Process = process;
 
-            var processOutput = await ReadProcessAsync(process, entry, processToken).ConfigureAwait(false);
-            if (timeout.IsCancellationRequested && !entry.Cancellation.IsCancellationRequested)
-            {
-                throw new OperationCanceledException(processToken);
+                var processOutput = await ReadProcessAsync(process, entry, processToken).ConfigureAwait(false);
+                if (timeout.IsCancellationRequested && !entry.Cancellation.IsCancellationRequested)
+                {
+                    throw new OperationCanceledException(processToken);
+                }
+                if (process.ExitCode != 0 || entry.Cancellation.IsCancellationRequested)
+                {
+                    var error = Tail(string.IsNullOrWhiteSpace(processOutput.Error)
+                        ? processOutput.StandardOutput
+                        : processOutput.Error);
+                    var message = string.IsNullOrWhiteSpace(error) ? $"yt-dlp zakończył się kodem {process.ExitCode}." : error;
+                    Log(entry, $"yt-dlp failed exit={process.ExitCode}: {message}");
+                    Update(entry.Id, e => e with { Error = message });
+                    Update(entry.Id, e => e with { Status = entry.Cancellation.IsCancellationRequested ? "cancelled" : "failed" });
+                    return;
+                }
             }
-            if (process.ExitCode != 0 || entry.Cancellation.IsCancellationRequested)
+
+            if (entry.Subtitles is not null && !HasSubtitleFiles(entry.TempDirectory))
             {
-                var error = Tail(string.IsNullOrWhiteSpace(processOutput.Error)
-                    ? processOutput.StandardOutput
-                    : processOutput.Error);
-                var message = string.IsNullOrWhiteSpace(error) ? $"yt-dlp zakończył się kodem {process.ExitCode}." : error;
-                Log(entry, $"yt-dlp failed exit={process.ExitCode}: {message}");
-                Update(entry.Id, e => e with { Error = message });
-                Update(entry.Id, e => e with { Status = entry.Cancellation.IsCancellationRequested ? "cancelled" : "failed" });
-                return;
+                await TranscribeMissingSubtitlesAsync(entry, probe, timeout).ConfigureAwait(false);
             }
 
             Update(entry.Id, e => e with { Status = "converting", Progress = 0.95 });
@@ -304,12 +333,22 @@ public sealed class MediaDownloader : IDownloader, IDisposable
                 clipSubtitle = ClipSubtitles.Prepare(entry.TempDirectory, entry.Subtitles.Languages, clipStart, clipEnd);
             }
 
+            SummaryOutcome? summary = null;
+            if (entry.Subtitles?.Summary == true)
+            {
+                summary = await SummarizeSubtitlesAsync(entry, probe, SummarySource(entry.TempDirectory, clipSubtitle), timeout).ConfigureAwait(false);
+                Update(entry.Id, e => e with { Status = "converting", Progress = 0.97 });
+            }
+
             if (entry.Format.Equals("subtitles", StringComparison.OrdinalIgnoreCase))
             {
                 var subtitleDestination = MoveSubtitles(entry, probe, null);
                 var subtitleSize = new FileInfo(subtitleDestination).Length;
+                var subtitleSummary = PlaceSummary(summary, subtitleDestination);
                 Update(entry.Id, e => e with
                 {
+                    SummaryPath = subtitleSummary,
+                    SummaryError = summary?.Error,
                     Status = "completed",
                     Progress = 1,
                     SizeBytes = subtitleSize,
@@ -370,8 +409,11 @@ public sealed class MediaDownloader : IDownloader, IDisposable
                     subtitlePath,
                     processToken).ConfigureAwait(false);
                 var storyboardSize = new FileInfo(storyboardResult.ArtifactPath).Length;
+                var storyboardSummary = PlaceSummary(summary, storyboardResult.ArtifactPath);
                 Update(entry.Id, e => e with
                 {
+                    SummaryPath = storyboardSummary,
+                    SummaryError = summary?.Error,
                     Status = "completed",
                     Progress = 1,
                     SizeBytes = storyboardSize,
@@ -405,8 +447,11 @@ public sealed class MediaDownloader : IDownloader, IDisposable
                 MoveSubtitles(entry, probe, destination);
             }
             var size = new FileInfo(destination).Length;
+            var mediaSummary = PlaceSummary(summary, destination);
             Update(entry.Id, e => e with
             {
+                SummaryPath = mediaSummary,
+                SummaryError = summary?.Error,
                 Status = "completed",
                 Progress = 1,
                 SizeBytes = size,
@@ -700,13 +745,17 @@ public sealed class MediaDownloader : IDownloader, IDisposable
             .Select(value => value.ToLowerInvariant())
             .ToArray();
         var includeAuto = values.Contains("auto", StringComparer.Ordinal);
-        var languages = values.Where(value => value is not "auto" and not "all").ToArray();
+        var fast = values.Contains("fast", StringComparer.Ordinal);
+        var summary = values.Contains("summary", StringComparer.Ordinal);
+        var best = values.Contains("best", StringComparer.Ordinal);
+        var languages = values.Where(value => value is not "auto" and not "all" and not "fast" and not "summary" and not "best").ToArray();
         if (languages.Any(language => !System.Text.RegularExpressions.Regex.IsMatch(language, "^[a-z]{2,3}(?:-[a-z]+)?$")))
         {
             throw new ArgumentException("Języki napisów muszą mieć format en, pl lub de.");
         }
 
-        return new SubtitleOptions(languages.Length == 0 ? "all" : string.Join(',', languages), includeAuto);
+        // "best" outranks "fast": the slower, more accurate model was asked for.
+        return new SubtitleOptions(languages.Length == 0 ? "all" : string.Join(',', languages), includeAuto, fast && !best, summary, best);
     }
 
     private static StoryboardOptions ParseStoryboardOptions(DownloadStartRequest request)
@@ -844,6 +893,7 @@ public sealed class MediaDownloader : IDownloader, IDisposable
     public void Dispose()
     {
         _downloadGate.Dispose();
+        _transcriptionGate.Dispose();
         foreach (var gate in _userGates.Values)
         {
             gate.Dispose();
@@ -1024,7 +1074,10 @@ public sealed class MediaDownloader : IDownloader, IDisposable
     private sealed record MediaProbe(string Id, string Title, double? DurationSeconds, bool IsLive);
     private sealed record ProcessOutput(string StandardOutput, string Error);
     private sealed record MediaClip(string Start, string End);
-    private sealed record SubtitleOptions(string Languages, bool IncludeAuto);
+    /// <param name="Fast">Transcribe with the faster, less accurate model when the source has no captions.</param>
+    /// <param name="Summary">Also write a text summary of the subtitles with an OpenCode model.</param>
+    /// <param name="Best">Transcribe with the most accurate configured model (MEDIA_TRANSCRIBE_BEST_MODEL), several times slower.</param>
+    private sealed record SubtitleOptions(string Languages, bool IncludeAuto, bool Fast = false, bool Summary = false, bool Best = false);
 
     private sealed record MediaEntry
     {
@@ -1063,7 +1116,13 @@ public sealed class MediaDownloader : IDownloader, IDisposable
         public long DownloadedBytes { get; set; }
         public string? Error { get; set; }
         public string? OutputPath { get; set; }
+        /// <summary>Text summary delivered after the file, when one was requested and made.</summary>
+        public string? SummaryPath { get; set; }
+        /// <summary>Why a requested summary is missing.</summary>
+        public string? SummaryError { get; set; }
         public CancellationTokenSource Cancellation { get; }
+        /// <summary>A Twitch VOD whose broadcast is still running; only its recorded part is read.</summary>
+        public bool RecordingInProgress { get; init; }
         public Process? Process { get; set; }
         public string? TempDirectory { get; set; }
     }

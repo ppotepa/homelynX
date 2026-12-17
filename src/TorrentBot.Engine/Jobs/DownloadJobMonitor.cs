@@ -144,6 +144,14 @@ public sealed class DownloadJobMonitor : IDisposable
         {
             result["MediaFormat"] = format.ToString()!;
         }
+        if (row.TryGetValue("summaryPath", out var summary) && !string.IsNullOrWhiteSpace(summary?.ToString()))
+        {
+            result["SummaryPath"] = summary.ToString()!;
+        }
+        if (row.TryGetValue("summaryError", out var summaryError) && !string.IsNullOrWhiteSpace(summaryError?.ToString()))
+        {
+            result["SummaryError"] = summaryError.ToString()!;
+        }
 
         return result;
     }

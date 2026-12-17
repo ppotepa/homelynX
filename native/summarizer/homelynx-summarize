@@ -1,0 +1,3 @@
+#!/bin/sh
+# Summarizes an SRT transcript with OpenCode; see homelynx_summarize.py.
+exec "${HOMELYNX_SUMMARIZER_PYTHON:-python3}" -I "${HOMELYNX_SUMMARIZER_SCRIPT:-/opt/homelynx/homelynx_summarize.py}" "$@"
